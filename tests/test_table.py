@@ -144,6 +144,18 @@ def test_loading_hint_hook_is_on_the_table_wrapper(things):
     assert 'hx-indicator="this"' in render_table(make())
 
 
+def test_links_start_with_base_url(things):
+    """Sort, page, clear and CSV links go where the forms go: a table drawn by another view
+    (e.g. inside a dashboard) must not send its clicks to the page around it."""
+    table = make("kind=metal&sort=code", base_url="/blocks/7/")
+    html = render_table(table)
+    assert 'hx-get="/blocks/7/?' in html and 'hx-get="?' not in html
+    assert table.csv_url.startswith("/blocks/7/?") and table.clear_all_url.startswith("/blocks/7/?")
+    assert make("kind=metal").clear_all_url.startswith("?")  # no base_url: as before
+    # url() is still only "?…": apps put another page's address in front of it
+    assert table.url(drop={"page"}) == "?sort=code&kind=metal"
+
+
 def test_custom_page_sizes(things):
     table = make("per_page=10", page_sizes=(5, 10))
     assert table.page_sizes == (5, 10) and table.per_page == 10

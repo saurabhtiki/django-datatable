@@ -58,6 +58,10 @@ return table_response(
 
 Page `items/list.html` just does `{% include "items/partials/item_table.html" %}`.
 
+`base_url` is where every click of the table goes (sort, pages, filters, CSV). Usually it is
+`request.path`. For a table drawn by another view (e.g. a block loaded into a dashboard), give
+that view's address and `push_url=False`.
+
 Other pieces: `RowsTable` (same table over a Python list of dicts), `rows_csv_response`,
 `Column(type=TEXT|CHOICE|NUMBER|DATE)`, `shortcuts=`, `keep=`, `push_url=False` (table inside
 another page). Read the docstrings in `django_datatable/datatable.py`.

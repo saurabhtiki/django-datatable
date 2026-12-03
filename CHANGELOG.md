@@ -2,6 +2,13 @@
 
 Newest first. Bump `version` in `pyproject.toml` and `django_datatable/__init__.py` for each release, then `git tag vX.Y.Z`.
 
+## 0.4.1
+- The links the table draws (sort, pages, "clear filter", chips, "Clear all filters", CSV) now
+  start with `base_url`, as the table's forms already did. A table drawn by another view, e.g.
+  inside a dashboard block, no longer sends those clicks to the page around it.
+  With `base_url=request.path` or `""` nothing changes.
+- `table.url()` is unchanged (only the `?…` part). New `table.link()` = `base_url` + `url()`.
+
 ## 0.4.0
 - The S / M / L (`density_switch`) and Lines (`border_toggle`) buttons are now on by default.
   Pass `False` to hide them.

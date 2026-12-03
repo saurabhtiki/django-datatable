@@ -318,7 +318,14 @@ class DataTable:
         return pairs + list(add)
 
     def url(self, drop=(), add=()) -> str:
+        """Only the "?…" part. Apps may put another page's address in front of it."""
         return "?" + urlencode(self._state(drop, add))
+
+    def link(self, drop=(), add=()) -> str:
+        """A link the table draws (sort, pages, clear, chips, CSV): base_url + "?…", like the
+        table's forms, so a table drawn by another view (e.g. a block inside a dashboard)
+        sends its clicks there, not to the page around it. base_url="" gives "?…" as before."""
+        return self.base_url + self.url(drop, add)
 
     def hidden_fields(self, drop=()) -> list[tuple[str, str]]:
         """Settings a small form must resend so it changes only its own part."""
@@ -331,7 +338,7 @@ class DataTable:
 
     @property
     def csv_url(self) -> str:
-        return self.url(add=[*self.csv_params, ("export", "csv")])
+        return self.link(add=[*self.csv_params, ("export", "csv")])
 
     @property
     def search_hidden(self):
@@ -355,7 +362,7 @@ class DataTable:
                 {
                     "column": column,
                     "sort_state": state or "none",
-                    "sort_url": self.url(
+                    "sort_url": self.link(
                         drop={"sort", "page"}, add=[("sort", next_sort)] if next_sort else ()
                     ),
                     "sort_tip": {
@@ -365,7 +372,7 @@ class DataTable:
                     }[state],
                     "is_filtered": column.name in self.conditions,
                     "hidden": self.hidden_fields(drop=column.param_names),
-                    "clear_url": self.url(drop={*column.param_names, "page"}),
+                    "clear_url": self.link(drop={*column.param_names, "page"}),
                     "value": self.params.get(column.name, ""),
                     "min": self.params.get(f"{column.name}_min", ""),
                     "max": self.params.get(f"{column.name}_max", ""),
@@ -412,14 +419,14 @@ class DataTable:
     def chips(self) -> list[dict]:
         chips = []
         if self.search:
-            chips.append({"text": f"Search: “{self.search}”", "url": self.url(drop={"q", "page"})})
+            chips.append({"text": f"Search: “{self.search}”", "url": self.link(drop={"q", "page"})})
         for column in self.columns:
             if column.name not in self.conditions:
                 continue
             chips.append(
                 {
                     "text": f"{column.label}: {self._chip_text(column)}",
-                    "url": self.url(drop={*column.param_names, "page"}),
+                    "url": self.link(drop={*column.param_names, "page"}),
                 }
             )
         return chips
@@ -444,7 +451,7 @@ class DataTable:
 
     @property
     def clear_all_url(self) -> str:
-        return self.url(drop={name for name, _ in self._state()} - {"sort", "per_page", *self.keep})
+        return self.link(drop={name for name, _ in self._state()} - {"sort", "per_page", *self.keep})
 
     @cached_property
     def shortcuts(self) -> list[dict]:
@@ -457,7 +464,7 @@ class DataTable:
                 {
                     "label": label,
                     "tip": tip,
-                    "url": self.url(drop={column_name, "page"}, add=add),
+                    "url": self.link(drop={column_name, "page"}, add=add),
                     "active": picked == ([value] if value else []),
                 }
             )
@@ -479,7 +486,7 @@ class DataTable:
         return links
 
     def page_url(self, number: int) -> str:
-        return self.url(drop={"page"}, add=[("page", str(number))])
+        return self.link(drop={"page"}, add=[("page", str(number))])
 
     @property
     def previous_url(self) -> str:

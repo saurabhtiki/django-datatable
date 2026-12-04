@@ -62,6 +62,17 @@ Page `items/list.html` just does `{% include "items/partials/item_table.html" %}
 `request.path`. For a table drawn by another view (e.g. a block loaded into a dashboard), give
 that view's address and `push_url=False`.
 
+**Tick box column** (e.g. pick rows to act on), all optional:
+```django
+{% include "django_datatable/list_table.html" with row_template="items/partials/item_row.html" empty_text="No items yet."
+   lead_heading="items/partials/pick_all.html" above_table="items/partials/picked_note.html"
+   alpine_state="{ all: false }" %}
+```
+- `lead_heading`: drawn in a narrow first header cell (e.g. a "select all" box).
+  Each row then starts with `<td class="dt-lead dt-sticky">…</td>`, and its next cell gets `dt-sticky dt-after-lead`.
+- `above_table`: drawn between the toolbar and the table (notices, hidden inputs).
+- `alpine_state`: Alpine `x-data` on the table wrapper; it resets every time the table is redrawn.
+
 Other pieces: `RowsTable` (same table over a Python list of dicts), `rows_csv_response`,
 `Column(type=TEXT|CHOICE|NUMBER|DATE)`, `shortcuts=`, `keep=`, `push_url=False` (table inside
 another page). Read the docstrings in `django_datatable/datatable.py`.
@@ -93,7 +104,7 @@ edited files. Run `uv run python manage.py collectstatic` before deploying.
 
 Rule: never edit a copy inside an app. Change it here, once.
 Don't rename `Column`/`DataTable` arguments or the template variables (`table`, `row_template`,
-`empty_text`, `actions_heading`) without a major version bump, since every app depends on them.
+`empty_text`, `actions_heading`, `lead_heading`, `above_table`, `alpine_state`) without a major version bump, since every app depends on them.
 
 ## Tests
 

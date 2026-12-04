@@ -2,6 +2,12 @@
 
 Newest first. Bump `version` in `pyproject.toml` and `django_datatable/__init__.py` for each release, then `git tag vX.Y.Z`.
 
+## 0.5.0
+- Tick box column for `list_table.html`, all optional: `lead_heading` (template for a narrow
+  first header cell, e.g. "select all"), `above_table` (template between the toolbar and the
+  table) and `alpine_state` (Alpine `x-data` on the wrapper). Without them nothing changes.
+- The "Nothing matches your filters" row spans one more column, so it also fills a table with a tick box column.
+
 ## 0.4.1
 - The links the table draws (sort, pages, "clear filter", chips, "Clear all filters", CSV) now
   start with `base_url`, as the table's forms already did. A table drawn by another view, e.g.

@@ -161,3 +161,16 @@ def test_custom_page_sizes(things):
     assert table.page_sizes == (5, 10) and table.per_page == 10
     assert make("per_page=50", page_sizes=(5, 10)).per_page == 5  # not allowed: first size
     assert make().per_page == 20 and make().page_sizes == (10, 20, 25, 50, 100, 200)
+
+
+def test_lead_column_adds_a_first_header_cell(things):
+    request = RequestFactory().get("/")
+    html = render_to_string("tests/lead_table.html", {"table": make()}, request=request)
+    assert '<th class="dt-lead dt-sticky"><input type="checkbox" name="pick_all"' in html
+    assert "dt-sticky dt-after-lead" in html.split("<thead>")[1].split("</thead>")[0]
+    assert 'id="above-note"' in html and 'x-data="{ all: false }"' in html
+
+
+def test_no_lead_column_by_default(things):
+    html = render_table(make())
+    assert "dt-lead" not in html and "dt-after-lead" not in html and "x-data=\"{ all" not in html

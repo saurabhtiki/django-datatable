@@ -77,6 +77,13 @@ Other pieces: `RowsTable` (same table over a Python list of dicts), `rows_csv_re
 `Column(type=TEXT|CHOICE|NUMBER|DATE)`, `shortcuts=`, `keep=`, `push_url=False` (table inside
 another page). Read the docstrings in `django_datatable/datatable.py`.
 
+**Advanced filter.** An icon in the toolbar opens rules on any filterable column, joined by
+AND (match all) or OR (match any), e.g. "Kind is metal **or** Qty > 10". Tests: text — contains,
+does not contain, is, is not, starts with, ends with; choice — is, is not; number / date — =, ≠,
+>, ≥, <, ≤, between; any column — is blank, is not blank. Text tests ignore case. The rules sit
+in the URL (`?af=kind:eq:metal&af=qty:gt:10&af_join=or`) and work together with the funnels.
+A choice column's list comes from its `choices`, else from the values in the table (up to 500).
+
 ## Options (all optional)
 
 ```python
@@ -87,7 +94,8 @@ DataTable(..., density_switch=False,  # on by default: S / M / L row height butt
                 bordered=True,        # lines around every cell
                 striped=True,         # alternate row shading (off by default)
                 freeze_first_column=True,  # first column (header and cells) stays put when scrolling sideways
-                page_sizes=(10, 25, 50))  # the "per page" choices
+                page_sizes=(10, 25, 50),  # the "per page" choices
+                filter_builder=False)  # on by default: "Advanced filter" icon (rules joined by AND / OR)
 ```
 Colours follow your DaisyUI theme. Rows fade while a click is loading (always on).
 

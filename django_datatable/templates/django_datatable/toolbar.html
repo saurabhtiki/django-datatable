@@ -18,6 +18,7 @@
     </div>
   {% endif %}
   <span class="flex-1"></span>
+  {% if table.filter_builder %}{% include "django_datatable/filter_builder.html" %}{% endif %}
   {% if table.density_switch %}
     <div x-data="dtDensity" class="join" role="group" aria-label="Row height">
       <button type="button" class="join-item btn btn-sm" :class="level === 'compact' && 'btn-active btn-primary'" @click="set('compact')" title="Compact rows: more rows on the screen">S</button>

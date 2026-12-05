@@ -183,3 +183,65 @@ def test_lead_column_adds_a_first_header_cell(things):
 def test_no_lead_column_by_default(things):
     html = render_table(make())
     assert "dt-lead" not in html and "dt-has-lead" not in html and "x-data=\"{ all" not in html
+
+
+# ---------- advanced filter (AND / OR builder) ----------
+
+
+def test_builder_rules_join_with_and_by_default(things):
+    assert codes(make("af=kind:eq:metal&af=qty:gt:5")) == ["Bolt"]
+
+
+def test_builder_rules_join_with_or(things):
+    table = make("af=kind:eq:odd&af=qty:ge:7&af_join=or")
+    assert sorted(codes(table)) == ["=1+1", "Bolt", "Rope"]
+    assert table.chips[-1]["text"] == "Advanced: Kind is odd or Qty ≥ 7"
+
+
+def test_builder_text_number_and_blank_tests(things):
+    assert codes(make("af=code:starts:B")) == ["Bolt"]  # any case
+    assert sorted(codes(make("af=code:ncontains:o"))) == ["=1+1", "nut"]
+    assert codes(make("af=kind:blank")) == ["Rope"]
+    assert sorted(codes(make("af=qty:between:7:2"))) == ["Rope", "nut"]  # order of the two doesn't matter
+    assert len(codes(make("af=kind:ne:metal"))) == 2  # the blank cell counts as "not metal"
+
+
+def test_builder_works_with_column_filters_and_keeps_them(things):
+    table = make("kind=metal&af=qty:lt:5")
+    assert codes(table) == ["nut"]
+    funnel_hidden = dict(table.header[0]["hidden"])
+    assert funnel_hidden["af"] == "qty:lt:5"  # a funnel keeps the builder's rules
+    assert ("kind", "metal") in table.builder_hidden and all(n != "af" for n, _ in table.builder_hidden)
+    assert "af=" not in table.builder_clear_url and "kind=metal" in table.builder_clear_url
+    assert "af=" not in table.clear_all_url
+
+
+def test_builder_bad_rules_are_skipped_with_a_note(things):
+    table = make("af=nope:eq:1&af=qty:gt:abc&af=qty:gt:")  # unknown column, not a number, empty
+    assert len(table.errors) == 2 and len(table.page) == 4 and not table.builder_rules
+
+
+def test_builder_shows_one_icon_and_can_be_turned_off(things):
+    table = make("af=kind:eq:metal")
+    html = render_table(table)
+    assert html.count("dtBuilder(") == 1 and 'id="t-builder"' in html
+    assert 'class="dt-builder-count">1<' in html
+    config = table.builder_config
+    assert [field["name"] for field in config["fields"]] == ["code", "kind", "qty"]
+    assert ["metal", "metal"] in config["fields"][1]["options"]
+    assert config["rules"] == [{"field": "kind", "op": "eq", "value": "metal", "value2": ""}]
+    off = make("af=kind:eq:metal", filter_builder=False)
+    assert "dtBuilder(" not in render_table(off) and len(off.page) == 4  # rules ignored when off
+
+
+def test_builder_on_rows_table():
+    rows = [{"code": "a", "qty": 3, "kind": "x"}, {"code": "b", "qty": 9, "kind": ""}, {"code": "c", "qty": None, "kind": "y"}]
+    columns = [Column("code", "Code"), Column("qty", "Qty", type=NUMBER), Column("kind", "Kind", type=CHOICE)]
+
+    def pick(query):
+        return [row["code"] for row in RowsTable(QueryDict(query), rows, columns, table_id="r").page]
+
+    assert pick("af=qty:gt:5&af=kind:blank&af_join=or") == ["b"]
+    assert pick("af=qty:lt:5&af=kind:eq:y&af_join=or") == ["a", "c"]
+    assert pick("af=qty:ne:3") == ["b", "c"]
+    assert pick("af=code:eq:A") == ["a"]

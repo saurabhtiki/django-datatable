@@ -83,7 +83,8 @@ document.addEventListener("alpine:init", () => {
     },
   }));
 
-  Alpine.data("dtPopup", () => ({
+  // A pop-up panel under its button; `wide` is its width in pixels on a big screen.
+  Alpine.data("dtPopup", (wide = 288) => ({
     open: false,
     style: {},
     toggle() {
@@ -99,7 +100,7 @@ document.addEventListener("alpine:init", () => {
       const box = this.$refs.button.getBoundingClientRect();
       const screen = window.innerWidth;
       const phone = screen < 640;
-      const width = phone ? screen - 32 : 288;
+      const width = phone ? screen - 32 : Math.min(wide, screen - 32);
       const left = phone ? 16 : Math.max(16, Math.min(box.left, screen - width - 16));
       let top = box.bottom + 6;
       // Little room below the button (short screen): move the pop-up up so it stays on screen.
@@ -109,6 +110,62 @@ document.addEventListener("alpine:init", () => {
       this.style = { top: `${top}px`, left: `${left}px`, width: `${width}px`, maxHeight: `${height}px` };
     },
   }));
+
+  // Advanced filter rules. The settings (columns, tests, rules in use) come from a JSON
+  // <script> the server writes next to the pop-up. Each finished rule becomes one hidden
+  // "af" value, e.g. "qty:gt:10" or "qty:between:5:9"; half-filled rules are left out.
+  Alpine.data("dtBuilder", (configId) => {
+    const config = JSON.parse(document.getElementById(configId).textContent);
+    let nextId = 0;
+    return {
+      fields: config.fields,
+      ops: config.ops,
+      join: config.join,
+      rules: [],
+      init() {
+        this.rules = config.rules.map((rule) => ({ ...rule, id: nextId++ }));
+        if (!this.rules.length) this.add();
+      },
+      field(rule) {
+        return this.fields.find((item) => item.name === rule.field) || this.fields[0];
+      },
+      opsFor(rule) {
+        return this.ops[this.field(rule).type];
+      },
+      needsValue(rule) {
+        return rule.op !== "blank" && rule.op !== "nblank";
+      },
+      inputType(rule) {
+        return { number: "number", date: "date" }[this.field(rule).type] || "text";
+      },
+      // A new column: keep the test if that column has it, and start the value afresh.
+      reset(rule) {
+        const ops = this.opsFor(rule).map((pair) => pair[0]);
+        if (!ops.includes(rule.op)) rule.op = ops[0];
+        rule.value = this.field(rule).options[0]?.[0] ?? "";
+        rule.value2 = "";
+      },
+      add() {
+        const rule = { id: nextId++, field: this.fields[0].name, op: "", value: "", value2: "" };
+        this.reset(rule);
+        this.rules.push(rule);
+      },
+      remove(index) {
+        this.rules.splice(index, 1);
+        if (!this.rules.length) this.add();
+      },
+      encoded() {
+        return this.rules
+          .filter((rule) => !this.needsValue(rule) || (rule.value !== "" && (rule.op !== "between" || rule.value2 !== "")))
+          .map((rule) => {
+            const parts = [rule.field, rule.op];
+            if (this.needsValue(rule)) parts.push(rule.value);
+            if (rule.op === "between") parts.push(rule.value2);
+            return parts.join(":");
+          });
+      },
+    };
+  });
 
   Alpine.data("dtChoice", () => ({
     search: "",

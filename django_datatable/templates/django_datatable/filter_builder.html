@@ -1,0 +1,59 @@
+{% comment %}
+  The advanced filter: one icon above the table opens rules joined by AND (all) or OR (any).
+  Alpine builds one hidden "af" value per rule when the form is sent. Needs `table`.
+{% endcomment %}
+{{ table.builder_config|json_script:table.builder_dom_id }}
+<div x-data="dtPopup(560)" @click.outside="close()" @keydown.escape.window="close()" @resize.window="open && place()" @scroll.window.capture="open && place()">
+  <button type="button" x-ref="button" @click="toggle()" :aria-expanded="open" aria-label="Advanced filter"
+          class="btn btn-sm btn-square {% if table.builder_rules %}btn-primary{% else %}btn-outline btn-primary{% endif %} dt-builder-button"
+          title="{% if table.builder_rules %}Advanced filter is on: {{ table.builder_text }}. Click to change it.{% else %}Advanced filter: combine rules on any column with AND / OR{% endif %}">
+    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+    {% if table.builder_rules %}<span class="dt-builder-count">{{ table.builder_rules|length }}</span>{% endif %}
+  </button>
+  <div x-ref="panel" x-show="open" x-cloak :style="style" class="dt-panel card card-sm bg-base-100 text-base-content shadow-xl" role="dialog" aria-label="Advanced filter">
+    <form class="card-body gap-3" hx-get="{{ table.base_url }}" hx-push-url="{{ table.push_url }}" x-data="dtBuilder('{{ table.builder_dom_id }}')">
+      {% for name, value in table.builder_hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+      <p class="font-bold">Advanced filter</p>
+      <div class="flex flex-wrap items-center gap-2 text-sm">
+        Show rows that match
+        <select x-model="join" class="select select-sm w-20" aria-label="Match all or any rule" title="All: every rule must be true (AND). Any: one true rule is enough (OR).">
+          <option value="and">all</option>
+          <option value="or">any</option>
+        </select>
+        of these rules
+      </div>
+      <template x-for="(rule, index) in rules" :key="rule.id">
+        <div class="dt-builder-rule">
+          <select x-model="rule.field" @change="reset(rule)" class="select select-sm" aria-label="Column">
+            <template x-for="item in fields" :key="item.name"><option :value="item.name" x-text="item.label" :selected="item.name === rule.field"></option></template>
+          </select>
+          <select x-model="rule.op" class="select select-sm" aria-label="Test">
+            <template x-for="pair in opsFor(rule)" :key="pair[0]"><option :value="pair[0]" x-text="pair[1]" :selected="pair[0] === rule.op"></option></template>
+          </select>
+          <div class="dt-builder-values">
+            <template x-if="needsValue(rule) && field(rule).type === 'choice'">
+              <select x-model="rule.value" class="select select-sm" aria-label="Value">
+                <template x-for="pair in field(rule).options" :key="pair[0]"><option :value="pair[0]" x-text="pair[1]" :selected="pair[0] === rule.value"></option></template>
+              </select>
+            </template>
+            <template x-if="needsValue(rule) && field(rule).type !== 'choice'">
+              <input :type="inputType(rule)" step="any" x-model="rule.value" class="input input-sm" aria-label="Value" autocomplete="off">
+            </template>
+            <template x-if="rule.op === 'between'">
+              <span class="contents"><span class="text-sm">and</span><input :type="inputType(rule)" step="any" x-model="rule.value2" class="input input-sm" aria-label="Second value" autocomplete="off"></span>
+            </template>
+          </div>
+          <button type="button" class="btn btn-sm btn-ghost btn-square" @click="remove(index)" aria-label="Remove this rule" title="Remove this rule">✕</button>
+        </div>
+      </template>
+      <button type="button" class="link link-primary self-start text-sm" @click="add()" title="Add another rule">+ Add rule</button>
+      <template x-for="value in encoded()"><input type="hidden" name="af" :value="value"></template>
+      <template x-if="join === 'or' && encoded().length"><input type="hidden" name="af_join" value="or"></template>
+      <p class="text-xs text-base-content/60">Works together with the filter on each column. Text tests ignore case.</p>
+      <div class="flex justify-end gap-2">
+        {% if table.builder_rules %}<a href="{{ table.builder_clear_url }}" hx-get="{{ table.builder_clear_url }}" hx-push-url="{{ table.push_url }}" class="btn btn-sm btn-ghost" title="Remove the advanced filter">Remove</a>{% endif %}
+        <button type="submit" class="btn btn-sm btn-primary" title="Show only the rows that pass these rules">Apply</button>
+      </div>
+    </form>
+  </div>
+</div>

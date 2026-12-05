@@ -55,3 +55,10 @@ th[aria-sort="descending"] .sort-button::after { content: "\25BC"; opacity: 1; }
 .data-table.dt-freeze.dt-has-lead :is(th, td):nth-child(2) { box-shadow: 4px 0 4px -3px color-mix(in oklab, var(--color-base-content) 30%, transparent); }
 /* The header cell with an open filter pop-up must sit above its neighbours, frozen or not. */
 .data-table thead th:has([aria-expanded="true"]) { z-index: 5 !important; }
+/* Advanced filter (filter_builder): the toolbar icon with its rule count, and one rule per line. */
+.dt-builder-button { position: relative; }
+.dt-builder-count { position: absolute; top: -0.4rem; right: -0.4rem; min-width: 1.1rem; height: 1.1rem; padding: 0 0.25rem; border-radius: 999px; font-size: 0.7rem; line-height: 1.1rem; background: var(--color-accent); color: var(--color-accent-content); }
+.dt-builder-rule { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 0.5rem; align-items: center; }
+.dt-builder-rule .select, .dt-builder-rule .input { width: 100%; }
+.dt-builder-values { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+@media (max-width: 639px) { .dt-builder-rule { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; } .dt-builder-values { grid-column: 1 / 3; } }

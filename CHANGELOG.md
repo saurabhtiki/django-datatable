@@ -2,6 +2,15 @@
 
 Newest first. Bump `version` in `pyproject.toml` and `django_datatable/__init__.py` for each release, then `git tag vX.Y.Z`.
 
+## 0.7.0
+- New **advanced filter** (AND / OR builder), on by default: one icon in the toolbar above the
+  table opens a pop-up where you add rules on any filterable column (e.g. "Qty > 10",
+  "Kind is metal", "Code starts with B", "Due date between …", "is blank") and choose whether rows
+  must match **all** rules (AND) or **any** rule (OR). It works together with the funnel on each
+  column, which is unchanged. The rules live in the URL (`af=qty:gt:10&af_join=or`), show as one
+  chip, and are kept by the funnels, sort, pages and CSV. Pass `filter_builder=False` to hide it.
+  Works for `DataTable` and `RowsTable`. No template changes needed.
+
 ## 0.6.0
 - Banded rows are now off by default. Pass `striped=True` to get them back.
 - Fixed: when a wide table scrolled sideways, only the first column's header stayed put, so it

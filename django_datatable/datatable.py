@@ -20,11 +20,13 @@ so refresh, Back and shared links all show the same rows.
 
 import csv
 import logging
+import operator
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from functools import reduce
 from urllib.parse import urlencode
 
 from django.core.exceptions import FieldDoesNotExist
@@ -47,6 +49,51 @@ CSV_CHUNK = 2000
 # A plain number, or one with thousand separators in Indian (1,00,000) or western (100,000) style.
 NUMBER_PATTERN = re.compile(r"[+-]?(\d+|\d{1,3}(,\d{2})*,\d{3})?(\.\d+)?")
 FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+
+# Advanced filter (the AND / OR builder). Each rule is one URL value "field:op:value"
+# (between: "field:between:low:high"; blank tests have no value), e.g.
+# ?af=qty:gt:10&af=kind:eq:metal&af_join=or. af_join is "and" (the default) or "or".
+ADVANCED = "__advanced__"  # key of the builder's condition among the column conditions
+NO_VALUE_OPS = ("blank", "nblank")
+_BLANK_OPS = [("blank", "is blank"), ("nblank", "is not blank")]
+BUILDER_OPS = {
+    TEXT: [
+        ("contains", "contains"), ("ncontains", "does not contain"), ("eq", "is"),
+        ("ne", "is not"), ("starts", "starts with"), ("ends", "ends with"), *_BLANK_OPS,
+    ],
+    CHOICE: [("eq", "is"), ("ne", "is not"), *_BLANK_OPS],
+    NUMBER: [
+        ("eq", "="), ("ne", "≠"), ("gt", ">"), ("ge", "≥"), ("lt", "<"), ("le", "≤"),
+        ("between", "between"), *_BLANK_OPS,
+    ],
+    DATE: [
+        ("eq", "on"), ("ne", "not on"), ("gt", "after"), ("ge", "on or after"),
+        ("lt", "before"), ("le", "on or before"), ("between", "between"), *_BLANK_OPS,
+    ],
+}  # fmt: skip
+RANGE_LOOKUPS = {"eq": "exact", "gt": "gt", "ge": "gte", "lt": "lt", "le": "lte"}
+RANGE_TESTS = {
+    "eq": lambda value, low, high: value == low,
+    "ne": lambda value, low, high: value != low,
+    "gt": lambda value, low, high: value > low,
+    "ge": lambda value, low, high: value >= low,
+    "lt": lambda value, low, high: value < low,
+    "le": lambda value, low, high: value <= low,
+    "between": lambda value, low, high: low <= value <= high,
+}
+TEXT_TESTS = {
+    "contains": lambda text, needle: needle in text,
+    "ncontains": lambda text, needle: needle not in text,
+    "eq": lambda text, needle: text == needle,
+    "ne": lambda text, needle: text != needle,
+    "starts": lambda text, needle: text.startswith(needle),
+    "ends": lambda text, needle: text.endswith(needle),
+}
+TEXT_LOOKUPS = {
+    "contains": "icontains", "ncontains": "icontains", "eq": "iexact", "ne": "iexact",
+    "starts": "istartswith", "ends": "iendswith",
+}  # fmt: skip
+BUILDER_CHOICE_LIMIT = 500  # most values offered in the builder's list for one column
 
 
 @dataclass
@@ -138,7 +185,11 @@ class DataTable:
         column_toggle=False,
         border_toggle=True,
         freeze_first_column=False,
+        filter_builder=True,
     ):
+        # filter_builder - one icon above the table opens an "Advanced filter": rules on any
+        #                  filterable column, joined by AND (all) or OR (any). On by default;
+        #                  it works together with the funnel on each column.
         # Look and feel (all optional; sticky_header, density_switch and border_toggle are on):
         #   striped / bordered  - alternate row shading, lines around every cell (both off)
         #   freeze_first_column - the first column (header and cells) stays put while the
@@ -180,6 +231,9 @@ class DataTable:
         self.base_url = base_url
         self.noun = noun
         self.errors: list[str] = []
+        self.filter_builder = filter_builder and any(column.filterable for column in self.columns)
+        self.builder_join = "or" if params.get("af_join") == "or" else "and"
+        self.builder_rules: list[dict] = []  # rules read from the URL: column, op, values
         self.search = params.get("q", "").strip() if self.search_fields else ""
         self.conditions = self._read_filters()  # column name -> Q
         self.sort = self._read_sort()
@@ -203,7 +257,69 @@ class DataTable:
                 continue
             if condition is not None:
                 conditions[column.name] = condition
+        advanced = self._read_builder() if self.filter_builder else None
+        if advanced is not None:
+            conditions[ADVANCED] = advanced
         return conditions
+
+    def _read_builder(self):
+        """The advanced filter's rules from the URL, joined into one condition (None if none)."""
+        parts = []
+        for raw in self.params.getlist("af"):
+            name, _, rest = raw.partition(":")
+            op, _, value = rest.partition(":")
+            column = self.by_name.get(name)
+            if not column or not column.filterable or op not in dict(BUILDER_OPS[column.type]):
+                logger.info("Table %s: advanced filter rule not understood: %r", self.table_id, raw)
+                self.errors.append("A rule in the advanced filter was not understood, so it was skipped.")
+                continue
+            if op in NO_VALUE_OPS:
+                values = []
+            elif op == "between":
+                values = [part.strip() for part in value.split(":", 1)]
+                if len(values) != 2 or not all(values):
+                    continue  # a half-filled rule is ignored, like an empty filter box
+            else:
+                values = [value.strip()]
+                if not values[0]:
+                    continue
+            try:
+                parts.append(self._rule_condition(column, op, values))
+            except ValueError as error:
+                self.errors.append(str(error))
+                continue
+            self.builder_rules.append({"column": column, "op": op, "values": values})
+        if not parts:
+            return None
+        return self._join_rules(parts, self.builder_join)
+
+    def _rule_condition(self, column, op, values):
+        """One advanced filter rule as a Q."""
+        name = column.name
+        field = self._field(name)
+        if op in NO_VALUE_OPS:
+            blank = Q(**{f"{name}__isnull": True})
+            if column.type == TEXT or isinstance(field, (models.CharField, models.TextField)):
+                blank |= Q(**{name: ""})
+            return blank if op == "blank" else ~blank
+        if column.type == TEXT:
+            condition = Q(**{f"{name}__{TEXT_LOOKUPS[op]}": values[0]})
+            return ~condition if op in ("ncontains", "ne") else condition
+        if column.type == CHOICE:
+            condition = Q(**{name: values[0]})
+            return ~condition if op == "ne" else condition
+        lookup_field = name + ("__date" if isinstance(field, models.DateTimeField) else "")
+        parsed = [self._parse(column, value) for value in values]
+        if op == "between":
+            low, high = sorted(parsed)
+            return Q(**{f"{lookup_field}__gte": low, f"{lookup_field}__lte": high})
+        if op == "ne":
+            return ~Q(**{lookup_field: parsed[0]})
+        return Q(**{f"{lookup_field}__{RANGE_LOOKUPS[op]}": parsed[0]})
+
+    @staticmethod
+    def _join_rules(parts, join):
+        return reduce(operator.or_ if join == "or" else operator.and_, parts)
 
     def _condition_for(self, column):
         name = column.name
@@ -309,7 +425,7 @@ class DataTable:
 
     def _state(self, drop=(), add=()) -> list[tuple[str, str]]:
         """Current table settings as URL pairs, without `drop` names, plus `add` pairs."""
-        names = [*self.keep, "q", "sort", "per_page"] + [
+        names = [*self.keep, "q", "sort", "per_page", "af", "af_join"] + [
             name for column in self.columns for name in column.param_names
         ]
         pairs = [
@@ -433,7 +549,76 @@ class DataTable:
                     "url": self.link(drop={*column.param_names, "page"}),
                 }
             )
+        if ADVANCED in self.conditions:
+            chips.append({"text": f"Advanced: {self.builder_text}", "url": self.builder_clear_url})
         return chips
+
+    # ---------- the advanced filter (AND / OR builder) ----------
+
+    @property
+    def builder_text(self) -> str:
+        """The rules in words, e.g. "Qty > 10 or Kind is metal"."""
+        words = []
+        for rule in self.builder_rules:
+            column, op, values = rule["column"], rule["op"], rule["values"]
+            shown = [column.label_for(value) for value in values]
+            text = f"{column.label} {dict(BUILDER_OPS[column.type])[op]}"
+            if op == "between":
+                text += f" {shown[0]} and {shown[1]}"
+            elif shown:
+                text += f" {shown[0]}" if column.type != TEXT else f" “{shown[0]}”"
+            words.append(text)
+        return f" {self.builder_join} ".join(words)
+
+    @property
+    def builder_clear_url(self) -> str:
+        return self.link(drop={"af", "af_join", "page"})
+
+    @property
+    def builder_hidden(self):
+        return self.hidden_fields(drop={"af", "af_join"})
+
+    @property
+    def builder_dom_id(self) -> str:
+        return f"{self.table_id}-builder"
+
+    @cached_property
+    def builder_config(self) -> dict:
+        """What the builder pop-up needs (sent to the page as JSON): the columns it can test,
+        the tests for each kind of column, and the rules now in use."""
+        fields = [
+            {
+                "name": column.name,
+                "label": column.label,
+                "type": column.type,
+                "options": self._builder_options(column) if column.type == CHOICE else [],
+            }
+            for column in self.columns
+            if column.filterable
+        ]
+        rules = [
+            {
+                "field": rule["column"].name,
+                "op": rule["op"],
+                "value": rule["values"][0] if rule["values"] else "",
+                "value2": rule["values"][1] if len(rule["values"]) > 1 else "",
+            }
+            for rule in self.builder_rules
+        ]
+        return {"fields": fields, "ops": BUILDER_OPS, "join": self.builder_join, "rules": rules}
+
+    def _builder_options(self, column) -> list[list[str]]:
+        """[value, label] pairs for a choice column's list: its choices, else the values in use."""
+        if column.choices:
+            options = [[str(key), str(label)] for key, label in column.choices.items()]
+        else:
+            keys = {_option_key(value) for value in self._distinct_values(column.name)} - {BLANK}
+            options = [[key, column.label_for(key)] for key in keys]
+        return sorted(options, key=lambda option: option[1].lower())
+
+    def _distinct_values(self, name: str):
+        query = self.base_queryset.order_by().values_list(name, flat=True).distinct()
+        return query[:BUILDER_CHOICE_LIMIT]
 
     def _chip_text(self, column) -> str:
         if column.type == TEXT:
@@ -631,6 +816,40 @@ class RowsTable(DataTable):
     @staticmethod
     def _value(row, name: str):
         return row.get(name)
+
+    def _rule_condition(self, column, op, values):
+        """One advanced filter rule as a test function `row -> bool` (same rules as the Q)."""
+        name = column.name
+        if op in NO_VALUE_OPS:
+            want_blank = op == "blank"
+            return lambda row: (row.get(name) in (None, "")) == want_blank
+        if column.type == TEXT:
+            test, needle = TEXT_TESTS[op], values[0].lower()
+            return lambda row: test(str(row.get(name) or "").lower(), needle)
+        if column.type == CHOICE:
+            want_equal = op == "eq"
+            return lambda row: (_option_key(row.get(name)) == values[0]) == want_equal
+        parsed = [self._parse(column, value) for value in values]
+        low, high = sorted(parsed) if op == "between" else (parsed[0], None)
+        test = RANGE_TESTS[op]
+
+        def check(row):
+            value = row.get(name)
+            if isinstance(value, datetime) and column.type == DATE:
+                value = value.date()
+            if value is None:
+                return op == "ne"  # an empty cell is "not equal", as in the database table
+            return test(value, low, high)
+
+        return check
+
+    @staticmethod
+    def _join_rules(parts, join):
+        pick = any if join == "or" else all
+        return lambda row: pick(test(row) for test in parts)
+
+    def _distinct_values(self, name: str):
+        return list({_option_key(row.get(name)) for row in self.base_queryset})[:BUILDER_CHOICE_LIMIT]
 
 
 def rows_csv_response(filename: str, headings: list[str], rows) -> StreamingHttpResponse:

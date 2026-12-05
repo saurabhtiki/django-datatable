@@ -2,6 +2,15 @@
 
 Newest first. Bump `version` in `pyproject.toml` and `django_datatable/__init__.py` for each release, then `git tag vX.Y.Z`.
 
+## 0.10.0
+- Pass the request instead of `request.GET` (`DataTable(request, ...)`) and the table remembers
+  all its settings in the session (search, column and advanced filters, sort, page size,
+  highlights), per page and table, restored when the table is made, so a view that reads
+  `table.page` or `table.filtered` gets the restored rows. `scope="..."` keeps separate settings
+  when one page and table show different data. With `request.GET` nothing changes.
+- The table's links and forms add an empty `sort=` when they would carry none of its settings
+  (e.g. after "Clear all"), so "cleared" is remembered too.
+
 ## 0.9.1
 - `table.remember_highlights(request, scope="...")`: an optional scope (e.g. the name of the file
   shown) so one page and table showing different data keeps separate highlights for each.

@@ -527,3 +527,28 @@ def test_highlights_are_remembered_in_the_session(things):
     assert "hl=&" in back.highlight_clear_url + "&"
     visit("/a/", "?hl=")  # "Remove all" saves "none"
     assert not visit("/a/").highlight_rules and not visit("/a/").highlight_bars
+
+
+def test_table_from_request_remembers_filters_and_sort(things):
+    factory = RequestFactory()
+    session = {}
+
+    def visit(path, query="", scope=""):
+        request = factory.get(path + query)
+        request.session = session
+        return DataTable(request, Thing.objects.all(), COLUMNS, table_id="t", scope=scope)
+
+    visit("/a/", "?kind=metal&sort=-qty&hl=green:bar:qty")
+    back = visit("/a/")  # e.g. a tab link with none of the table's settings
+    assert codes(back) == ["Bolt", "nut"]  # filtered and sorted when the table is made
+    assert back.highlight_bars == {"qty": "green"}
+    assert "kind=metal" in back.link() and "sort=-qty" in back.link()
+    assert codes(visit("/b/")) == ["Bolt", "nut", "Rope", "=1+1"]  # another page
+    assert codes(visit("/a/", scope="x")) == ["Bolt", "nut", "Rope", "=1+1"]  # another scope
+    assert back.clear_all_url == "?sort=-qty&hl=green%3Abar%3Aqty"
+    cleared = make().link()  # nothing left: still marked as the table's own click
+    assert cleared == "?sort="
+    assert ("sort", "") in make().hidden_fields(drop={"kind"})  # e.g. all boxes unticked
+    visit("/a/", cleared)
+    assert codes(visit("/a/")) == ["Bolt", "nut", "Rope", "=1+1"]  # "all cleared" is kept
+

@@ -34,7 +34,7 @@ View:
 from django_datatable import CHOICE, Column, DataTable, table_response
 
 table = DataTable(
-    request.GET,
+    request,  # or request.GET: then nothing is remembered in the session
     Item.objects.all(),
     [Column("code", "Item code"), Column("uom", "UoM", type=CHOICE)],
     table_id="item-table",
@@ -45,6 +45,12 @@ return table_response(
     request, table, "items/list.html", "items/partials/item_table.html", {"table": table}
 )
 ```
+
+Given the request, the table keeps its settings (search, filters, sort, page size, highlights)
+in the user's session, per page and table: leave the page and come back by a link without them
+(e.g. another tab) and they are all still there. The table's own clicks always carry them, and
+"Clear all" is remembered as cleared. Pass `scope="..."` (e.g. the name of the file shown) when
+one page and table show different data, so each keeps its own. Settings last until the session ends.
 
 `items/partials/item_table.html` (redrawn by htmx on every click):
 ```django
@@ -125,11 +131,9 @@ tested column's cell; up to 5 rules, first match wins. A Bars section turns on b
 number column, in the same 4 colours. Every row stays; only colours change. The choices sit in
 the URL (`?hl=red:fill:row:kind:eq:metal&hl=green:bar:qty`), so links share them, and the legend
 lists them with ✕ (remove) and a funnel (show only those rows, as an advanced filter rule).
-Views that answer with `table_response` also keep them in the user's session, per page and
-table: come back to the page from another link (no `hl` in it) and the colours are still there;
-Remove all is remembered too (it sends an empty `hl=`). They last until the session ends.
-Other views call `table.remember_highlights(request)` before rendering; pass `scope="..."` (e.g.
-the name of the file shown) when one page and table show different data.
+A table made from the request remembers them with its other settings (see Use). A table made
+from `request.GET` and answered with `table_response` still remembers its highlights; other
+views can call `table.remember_highlights(request)` before rendering.
 Your own `formats` come first, so their colours win. Clear all keeps the highlights; the CSV
 ignores them. On by default; colours show in the built-in row and in your own row templates
 that use `dt_row` / `dt_cell`, so pass `highlights=False` on tables whose rows don't use them.

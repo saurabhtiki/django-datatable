@@ -34,7 +34,7 @@ from django.core.paginator import Paginator
 from django.db import models
 from django.db.models import Count, Max, Q
 from django.db.models.functions import Lower
-from django.http import StreamingHttpResponse
+from django.http import HttpRequest, StreamingHttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 from django.utils.cache import patch_vary_headers
@@ -199,7 +199,14 @@ class DataTable:
         formats=(),
         format_legend=False,
         highlights=True,
+        scope="",
     ):
+        # params        - request.GET, or the request itself: then the table remembers its
+        #                 settings (search, filters, sort, page size, highlights) in the user's
+        #                 session, per page and table, and a visit without any of them in the
+        #                 URL (e.g. a link from another tab) gets them back.
+        # scope         - with the request: a name for what the table shows when one page and
+        #                 table show different data (e.g. the file picked), so each has its own.
         # formats       - conditional formatting rules (colour a row or cell when it matches);
         #                 see django_datatable/formatting.py. Row templates use the
         #                 {% dt_row %} / {% dt_cell %} tags from {% load datatable %}.
@@ -232,6 +239,9 @@ class DataTable:
             default_per_page = 20  # used when the list below has it
         if default_per_page not in self.page_sizes:
             default_per_page = self.page_sizes[0]
+        request = None
+        if isinstance(params, HttpRequest):
+            request, params = params, params.GET
         self.params = params
         # Extra URL pairs on the CSV link only, e.g. ("part", "overdue") when one page has
         # several downloads and the view must tell them apart.
@@ -253,6 +263,9 @@ class DataTable:
         self.noun = noun
         self.errors: list[str] = []
         self.filter_builder = filter_builder and any(column.filterable for column in self.columns)
+        self._remembered = request is not None
+        if request is not None:
+            self.params = params = self._remember(request, params, scope)
         self.builder_join = "or" if params.get("af_join") == "or" else "and"
         self.builder_rules: list[dict] = []  # rules read from the URL: column, op, values
         self.search = params.get("q", "").strip() if self.search_fields else ""
@@ -375,6 +388,36 @@ class DataTable:
             user_rules.append({"apply_to": name, "bar": HIGHLIGHT_COLOURS[colour]})
         self.formatting.add_user_rules(user_rules)
 
+    def _state_names(self) -> list[str]:
+        """The URL names that hold the table's own settings (not `keep`, not the page)."""
+        return ["q", "sort", "per_page", "af", "af_join", "hl"] + [
+            name for column in self.columns for name in column.param_names
+        ]
+
+    def _remember(self, request, params, scope):
+        """Params with the settings kept in the session: a request that has any of the table's
+        settings (its own clicks always do, see _marked) saves them; one with none of them
+        (e.g. a link from another tab) gets the saved ones."""
+        session = getattr(request, "session", None)
+        if session is None:
+            return params
+        key = f"datatable:{self.base_url or request.path}:{self.table_id}"
+        if scope:
+            key += f":{scope}"
+        names = self._state_names()
+        if any(name in params for name in names):
+            saved = [[name, value] for name in names for value in params.getlist(name) if value]
+            if session.get(key) != saved:
+                session[key] = saved
+            return params
+        saved = session.get(key)
+        if not saved:
+            return params
+        params = params.copy()  # so the table's links and forms carry them too
+        for name in dict.fromkeys(name for name, _ in saved):
+            params.setlist(name, [value for other, value in saved if other == name])
+        return params
+
     def remember_highlights(self, request, scope=""):
         """Keep the user's highlights in their session, per page and table: a page loaded with
         "hl" saves its rules (an empty "hl=" saves "none"); a page loaded without "hl" (e.g.
@@ -382,8 +425,8 @@ class DataTable:
         when one page and table show different data, e.g. the name of the file shown, so each
         keeps its own rules."""
         session = getattr(request, "session", None)
-        if not self.highlights or session is None:
-            return
+        if self._remembered or not self.highlights or session is None:
+            return  # a table made from the request already remembers everything
         key = f"datatable-hl:{self.base_url or request.path}:{self.table_id}"
         if scope:
             key += f":{scope}"
@@ -571,9 +614,7 @@ class DataTable:
 
     def _state(self, drop=(), add=()) -> list[tuple[str, str]]:
         """Current table settings as URL pairs, without `drop` names, plus `add` pairs."""
-        names = [*self.keep, "q", "sort", "per_page", "af", "af_join", "hl"] + [
-            name for column in self.columns for name in column.param_names
-        ]
+        names = [*self.keep, *self._state_names()]
         pairs = [
             (name, value)
             for name in names
@@ -585,7 +626,7 @@ class DataTable:
 
     def url(self, drop=(), add=()) -> str:
         """Only the "?…" part. Apps may put another page's address in front of it."""
-        return "?" + urlencode(self._state(drop, add))
+        return "?" + urlencode(self._marked(self._state(drop, add)))
 
     def link(self, drop=(), add=()) -> str:
         """A link the table draws (sort, pages, clear, chips, CSV): base_url + "?…", like the
@@ -595,7 +636,14 @@ class DataTable:
 
     def hidden_fields(self, drop=()) -> list[tuple[str, str]]:
         """Settings a small form must resend so it changes only its own part."""
-        return self._state(drop=set(drop) | {"page"})
+        return self._marked(self._state(drop=set(drop) | {"page"}))
+
+    def _marked(self, pairs) -> list[tuple[str, str]]:
+        """Pairs plus an empty "sort" when none of the table's settings is left, so a click that
+        clears everything still reads as the table's own click ("all cleared"), not as a
+        link from elsewhere that brings back the remembered settings."""
+        names = set(self._state_names())
+        return pairs if any(name in names for name, _ in pairs) else [*pairs, ("sort", "")]
 
     @property
     def filter_query(self) -> str:

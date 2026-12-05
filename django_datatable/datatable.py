@@ -375,14 +375,18 @@ class DataTable:
             user_rules.append({"apply_to": name, "bar": HIGHLIGHT_COLOURS[colour]})
         self.formatting.add_user_rules(user_rules)
 
-    def remember_highlights(self, request):
+    def remember_highlights(self, request, scope=""):
         """Keep the user's highlights in their session, per page and table: a page loaded with
         "hl" saves its rules (an empty "hl=" saves "none"); a page loaded without "hl" (e.g.
-        from another tab's link) uses the saved ones. table_response calls this."""
+        from another tab's link) uses the saved ones. table_response calls this. Pass `scope`
+        when one page and table show different data, e.g. the name of the file shown, so each
+        keeps its own rules."""
         session = getattr(request, "session", None)
         if not self.highlights or session is None:
             return
         key = f"datatable-hl:{self.base_url or request.path}:{self.table_id}"
+        if scope:
+            key += f":{scope}"
         if "hl" in self.params:
             rules = [raw for raw in self.params.getlist("hl") if raw]
             if session.get(key) != rules:

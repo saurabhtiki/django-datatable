@@ -2,6 +2,10 @@
 
 Newest first. Bump `version` in `pyproject.toml` and `django_datatable/__init__.py` for each release, then `git tag vX.Y.Z`.
 
+## 0.9.1
+- `table.remember_highlights(request, scope="...")`: an optional scope (e.g. the name of the file
+  shown) so one page and table showing different data keeps separate highlights for each.
+
 ## 0.9.0
 - **Upgrading:** highlights are on by default, so every table gets the paint brush icon. Tables
   with their own `row_template` colour nothing until it uses `{% dt_row row %}` /

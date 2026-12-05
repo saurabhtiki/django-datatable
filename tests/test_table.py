@@ -509,11 +509,11 @@ def test_highlights_are_remembered_in_the_session(things):
     factory = RequestFactory()
     session = {}
 
-    def visit(path, query=""):
+    def visit(path, query="", scope=""):
         request = factory.get(path + query)
         request.session = session
         table = DataTable(request.GET, Thing.objects.all(), COLUMNS, table_id="t")
-        table.remember_highlights(request)
+        table.remember_highlights(request, scope)
         return table
 
     rule = "red:fill:row:kind:eq:metal"
@@ -523,6 +523,7 @@ def test_highlights_are_remembered_in_the_session(things):
     assert back.highlight_bars == {"qty": "green"}
     assert "hl=red" in back.link() and "hl=green" in back.link()
     assert not visit("/b/").highlight_rules  # another page keeps its own
+    assert not visit("/a/", scope="other file").highlight_rules  # and another scope
     assert "hl=&" in back.highlight_clear_url + "&"
     visit("/a/", "?hl=")  # "Remove all" saves "none"
     assert not visit("/a/").highlight_rules and not visit("/a/").highlight_bars

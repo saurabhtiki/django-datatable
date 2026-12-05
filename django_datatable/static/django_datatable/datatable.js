@@ -114,7 +114,9 @@ document.addEventListener("alpine:init", () => {
   // A list of rules "column, test, value", shared by the advanced filter and the highlights.
   // The settings (columns, tests, rules in use) come from a JSON <script> the server writes
   // next to the pop-up. `look` is what a new rule starts with besides its condition.
-  const dtRuleList = (config, look = {}) => {
+  // `starter`: show one empty rule when there are none (the highlights start empty instead, so a
+  // rule pre-filled with a choice value is never sent when the user only wanted bars).
+  const dtRuleList = (config, look = {}, starter = true) => {
     let nextId = 0;
     return {
       fields: config.fields,
@@ -122,7 +124,7 @@ document.addEventListener("alpine:init", () => {
       rules: [],
       init() {
         this.rules = config.rules.map((rule) => ({ ...rule, id: nextId++ }));
-        if (!this.rules.length) this.add();
+        if (starter && !this.rules.length) this.add();
       },
       field(rule) {
         return this.fields.find((item) => item.name === rule.field) || this.fields[0];
@@ -150,7 +152,7 @@ document.addEventListener("alpine:init", () => {
       },
       remove(index) {
         this.rules.splice(index, 1);
-        if (!this.rules.length) this.add();
+        if (starter && !this.rules.length) this.add();
       },
       // Finished rules only; half-filled ones are left out.
       finished() {
@@ -184,7 +186,7 @@ document.addEventListener("alpine:init", () => {
   Alpine.data("dtHighlight", (configId) => {
     const config = dtConfig(configId);
     return {
-      ...dtRuleList(config, { colour: config.colours[0][0], style: "fill", target: "row" }),
+      ...dtRuleList(config, { colour: config.colours[0][0], style: "fill", target: "row" }, false),
       max: config.max,
       colours: config.colours,
       numbers: config.numbers,

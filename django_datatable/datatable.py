@@ -327,6 +327,8 @@ class DataTable:
     def _read_highlights(self):
         """The user's highlight rules and bars from the URL, added after the developer's formats."""
         for index, raw in enumerate(self.params.getlist("hl")):
+            if not raw:
+                continue  # "hl=" alone means "no highlights" (see remember_highlights)
             colour, _, rest = raw.partition(":")
             style, _, rest = rest.partition(":")
             try:
@@ -372,6 +374,24 @@ class DataTable:
         for name, colour in self.highlight_bars.items():
             user_rules.append({"apply_to": name, "bar": HIGHLIGHT_COLOURS[colour]})
         self.formatting.add_user_rules(user_rules)
+
+    def remember_highlights(self, request):
+        """Keep the user's highlights in their session, per page and table: a page loaded with
+        "hl" saves its rules (an empty "hl=" saves "none"); a page loaded without "hl" (e.g.
+        from another tab's link) uses the saved ones. table_response calls this."""
+        session = getattr(request, "session", None)
+        if not self.highlights or session is None:
+            return
+        key = f"datatable-hl:{self.base_url or request.path}:{self.table_id}"
+        if "hl" in self.params:
+            rules = [raw for raw in self.params.getlist("hl") if raw]
+            if session.get(key) != rules:
+                session[key] = rules
+        elif session.get(key):
+            params = self.params.copy()
+            params.setlist("hl", session[key])
+            self.params = params  # so the table's links and forms carry them too
+            self._read_highlights()
 
     def _row_test(self, column, op, values):
         """One rule as a test function `row -> bool`, with the same meaning as the filter."""
@@ -743,7 +763,7 @@ class DataTable:
 
     @property
     def highlight_clear_url(self) -> str:
-        return self.link(drop={"hl"})
+        return self.link(drop={"hl"}, add=[("hl", "")])  # "hl=": none, also in the session
 
     @property
     def highlight_hidden(self):
@@ -771,7 +791,7 @@ class DataTable:
         ]
         numbers = [c for c in self.columns if c.type == NUMBER and c.filterable]
         return {
-            "fields": self.builder_config["fields"],
+            "fields": self._highlight_fields(),
             "ops": BUILDER_OPS,
             "rules": rules,
             "max": HIGHLIGHT_LIMIT,
@@ -779,6 +799,28 @@ class DataTable:
             "numbers": [[column.name, column.label] for column in numbers],
             "bars": {column.name: self.highlight_bars.get(column.name, "") for column in numbers},
         }
+
+    def _highlight_fields(self) -> list[dict]:
+        """The advanced filter's column list, but a choice column's values come from its header
+        tick list (already worked out for this page), so the panel costs no extra queries. Those
+        are the values in the rows the filters let through: the only rows a highlight colours."""
+        ticks = {cell["column"].name: cell["options"] for cell in self.header}
+        return [
+            {
+                "name": column.name,
+                "label": column.label,
+                "type": column.type,
+                "options": [
+                    [option["value"], option["label"]]
+                    for option in ticks[column.name]
+                    if option["value"] != BLANK
+                ]
+                if column.type == CHOICE and not column.choices
+                else self._builder_options(column) if column.type == CHOICE else [],
+            }
+            for column in self.columns
+            if column.filterable
+        ]
 
     def _without_highlight(self, drop) -> str:
         """This page with one "hl" value taken out (by its place in the URL, or a bar's column)."""
@@ -788,7 +830,7 @@ class DataTable:
             style, _, rest = rest.partition(":")
             if raw and index != drop and not (style == "bar" and rest == drop):
                 kept.append(("hl", raw))
-        return self.link(drop={"hl"}, add=kept)
+        return self.link(drop={"hl"}, add=kept or [("hl", "")])
 
     @cached_property
     def highlight_legend(self) -> list[dict]:
@@ -798,11 +840,13 @@ class DataTable:
             return []
         items = []
         used = set(self.params.getlist("af"))
+        # With the advanced filter on "any" (OR), one more rule would show more rows, not fewer.
+        can_filter = self.filter_builder and not (used and self.builder_join == "or")
         for rule in self.highlight_rules:
             theme = HIGHLIGHT_COLOURS[rule["colour"]]
             style = rule["style"]
             text = self._rule_text(rule["column"], rule["op"], rule["values"])
-            show_filter = self.filter_builder and rule["condition"] not in used
+            show_filter = can_filter and rule["condition"] not in used
             items.append(
                 {
                     "text": text + (" (row)" if rule["target"] == "row" else " (cell)"),
@@ -1095,6 +1139,7 @@ def table_response(request, table, page_template: str, table_template: str, cont
         and request.headers.get("HX-History-Restore-Request") != "true"
         and request.headers.get("HX-Target") == table.table_id
     )
+    table.remember_highlights(request)
     response = render(request, table_template if is_table_click else page_template, context)
     patch_vary_headers(response, ["HX-Request", "HX-Target"])
     return response

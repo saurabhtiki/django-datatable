@@ -25,7 +25,7 @@
       <template x-for="(rule, index) in rules" :key="rule.id">
         <div class="dt-builder-rule">
           {% include "django_datatable/rule_fields.html" %}
-          <button type="button" class="btn btn-sm btn-ghost btn-square" @click="remove(index)" aria-label="Remove this rule" title="Remove this rule">✕</button>
+          <button type="button" class="btn btn-sm btn-ghost btn-square" @click.stop="remove(index)" aria-label="Remove this rule" title="Remove this rule">✕</button>
         </div>
       </template>
       <button type="button" class="link link-primary self-start text-sm" @click="add()" title="Add another rule">+ Add rule</button>

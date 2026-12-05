@@ -125,6 +125,9 @@ tested column's cell; up to 5 rules, first match wins. A Bars section turns on b
 number column, in the same 4 colours. Every row stays; only colours change. The choices sit in
 the URL (`?hl=red:fill:row:kind:eq:metal&hl=green:bar:qty`), so links share them, and the legend
 lists them with ✕ (remove) and a funnel (show only those rows, as an advanced filter rule).
+Views that answer with `table_response` also keep them in the user's session, per page and
+table: come back to the page from another link (no `hl` in it) and the colours are still there;
+Remove all is remembered too (it sends an empty `hl=`). They last until the session ends.
 Your own `formats` come first, so their colours win. Clear all keeps the highlights; the CSV
 ignores them. On by default; colours show in the built-in row and in your own row templates
 that use `dt_row` / `dt_cell`, so pass `highlights=False` on tables whose rows don't use them.

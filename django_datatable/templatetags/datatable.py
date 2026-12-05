@@ -62,8 +62,11 @@ def dt_value(context, row, column):
     """A cell's value as text: its choice label, Yes / No, or the value in the site's format."""
     value = context["table"]._value(row, column.name)
     key = str(value) if isinstance(value, bool) else value  # Yes/No columns use "True" keys
-    if column.choices and key in column.choices:
-        return str(column.choices[key])
+    try:
+        if column.choices and key in column.choices:
+            return str(column.choices[key])
+    except TypeError:  # a list or dict in a RowsTable cell can't be a choice key
+        pass
     if value is None:
         return ""
     if isinstance(value, bool):

@@ -3,6 +3,9 @@
 Newest first. Bump `version` in `pyproject.toml` and `django_datatable/__init__.py` for each release, then `git tag vX.Y.Z`.
 
 ## 0.9.0
+- **Upgrading:** highlights are on by default, so every table gets the paint brush icon. Tables
+  with their own `row_template` colour nothing until it uses `{% dt_row row %}` /
+  `{% dt_cell row "column" %}`: add the tags there, or pass `highlights=False`.
 - New **highlights** (on by default; `highlights=False` hides them): a paint brush icon next to the advanced
   filter lets users colour the rows or cells that match their own rules, using the same pickers
   (column, test, value) plus a colour (red, amber, green, blue), a style (fill, text, bold text)
@@ -12,6 +15,9 @@ Newest first. Bump `version` in `pyproject.toml` and `django_datatable/__init__.
   funnel to show only its rows (adds it to the advanced filter). The developer's `formats` win.
   A bad `hl` value is skipped with a note. Colours show only where the row template uses the
   `dt_row` / `dt_cell` tags: pass `highlights=False` on tables whose rows don't.
+- Highlights are remembered in the session (per page and table) by `table_response`, so leaving
+  the page and coming back without `hl` in the link keeps them; an empty `hl=` means "none".
+  Other views can call `table.remember_highlights(request)` before rendering.
 - `row_template` is now optional: without it a built-in row (`django_datatable/row.html`) writes
   each column's value, with formatting and highlights working. The new `{% dt_value row column %}`
   tag writes one cell's value the same way (choice label, Yes / No, site date / number format).

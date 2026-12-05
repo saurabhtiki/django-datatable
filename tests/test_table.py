@@ -419,7 +419,7 @@ def test_highlight_links_and_legend(things):
         {"field": "qty", "op": "gt", "value": "5", "value2": "", "colour": "red", "style": "fill", "target": "row"}
     ]
     assert config["numbers"] == [["qty", "Qty"]] and config["bars"] == {"qty": "green"}
-    assert table.highlight_clear_url == "?kind=metal"
+    assert table.highlight_clear_url == "?kind=metal&hl="
 
 
 def test_highlights_on_rows_table():
@@ -482,3 +482,47 @@ def test_tags_join_several_classes(things):
     row = Thing.objects.get(code="Bolt")
     assert template.render(Context({"table": make(), "row": row, "flag": True})) == '<td class="a b">'
     assert template.render(Context({"table": make(), "row": row, "flag": False})) == '<td class="a">'
+
+
+def test_highlight_filter_link_hidden_when_filter_is_any(things):
+    query = "af=qty:gt:100&af_join=or&hl=red:fill:row:kind:eq:metal"
+    assert make(query).highlight_legend[0]["filter_url"] == ""  # OR: would add rows
+    assert make(query.replace("&af_join=or", "")).highlight_legend[0]["filter_url"]
+
+
+def test_highlight_panel_values_need_no_extra_query(things, monkeypatch):
+    table = make("kind=metal", filter_builder=False)
+    monkeypatch.setattr(DataTable, "_distinct_values", lambda *args: pytest.fail("extra query"))
+    kind = table.highlight_config["fields"][1]
+    assert kind["name"] == "kind" and ["metal", "metal"] in kind["options"]
+    assert ["odd", "odd"] in kind["options"]  # all values, not only the ticked one
+
+
+def test_default_row_survives_list_values():
+    rows = [{"code": "a", "tags": ["x", "y"]}]
+    columns = [Column("code", "Code"), Column("tags", "Tags", choices={"x": "X"}, filterable=False)]
+    html = render_default(RowsTable(QueryDict(""), rows, columns, table_id="r"))
+    assert "[&#x27;x&#x27;, &#x27;y&#x27;]" in html
+
+
+def test_highlights_are_remembered_in_the_session(things):
+    factory = RequestFactory()
+    session = {}
+
+    def visit(path, query=""):
+        request = factory.get(path + query)
+        request.session = session
+        table = DataTable(request.GET, Thing.objects.all(), COLUMNS, table_id="t")
+        table.remember_highlights(request)
+        return table
+
+    rule = "red:fill:row:kind:eq:metal"
+    visit("/a/", f"?hl={rule}&hl=green:bar:qty")
+    back = visit("/a/")  # e.g. a tab link with no "hl"
+    assert [r["condition"] for r in back.highlight_rules] == ["kind:eq:metal"]
+    assert back.highlight_bars == {"qty": "green"}
+    assert "hl=red" in back.link() and "hl=green" in back.link()
+    assert not visit("/b/").highlight_rules  # another page keeps its own
+    assert "hl=&" in back.highlight_clear_url + "&"
+    visit("/a/", "?hl=")  # "Remove all" saves "none"
+    assert not visit("/a/").highlight_rules and not visit("/a/").highlight_bars

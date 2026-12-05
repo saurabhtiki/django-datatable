@@ -18,11 +18,12 @@
         <p class="font-bold">Highlight</p>
         <p class="text-sm text-base-content/70">Colour the rows or cells that match. Every row stays in the table; the first matching rule wins.</p>
       </div>
+      <p class="text-sm text-base-content/60" x-show="!rules.length">No colour rules yet.</p>
       <template x-for="(rule, index) in rules" :key="rule.id">
         <div class="dt-highlight-rule">
           <div class="dt-builder-rule">
             {% include "django_datatable/rule_fields.html" %}
-            <button type="button" class="btn btn-sm btn-ghost btn-square" @click="remove(index)" aria-label="Remove this rule" title="Remove this rule">✕</button>
+            <button type="button" class="btn btn-sm btn-ghost btn-square" @click.stop="remove(index)" aria-label="Remove this rule" title="Remove this rule">✕</button>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-sm">
             <span class="flex items-center gap-1" role="group" aria-label="Colour">
@@ -59,6 +60,7 @@
           </template>
         </div>
       </template>
+      <input type="hidden" name="hl" value="">{# sent even with no rules, so "none" is remembered #}
       <template x-for="value in encoded()"><input type="hidden" name="hl" :value="value"></template>
       <div class="flex justify-end gap-2">
         {% if table.highlight_count %}<a href="{{ table.highlight_clear_url }}" hx-get="{{ table.highlight_clear_url }}" hx-push-url="{{ table.push_url }}" class="btn btn-sm btn-ghost" title="Remove every highlight and bar">Remove all</a>{% endif %}

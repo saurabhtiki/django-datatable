@@ -49,6 +49,12 @@ class Formatting:
         self._cache: dict = {}  # id(row) -> (row, result); the row is kept so its id stays unique
         self._bar_max: dict = {}
 
+    def add_user_rules(self, rules):
+        """The user's highlights (already checked by the table), after the developer's rules so
+        those win. Each has a "test" function `row -> bool` in place of when / when_any."""
+        self.rules += [{**rule, "user": True} for rule in rules]
+        self._cache.clear()
+
     # ---------- checking the rules ----------
 
     def _check(self, index, rule):
@@ -146,6 +152,8 @@ class Formatting:
         return result
 
     def _matches(self, rule, row) -> bool:
+        if "test" in rule:
+            return rule["test"](row)
         if "when_any" in rule:
             return any(self._test(condition, row) for condition in rule["when_any"])
         return all(self._test(condition, row) for condition in rule.get("when", []))
@@ -194,10 +202,11 @@ class Formatting:
 
     @property
     def legend(self) -> list[dict]:
-        """Rules with a note, as {"classes", "note", "kind"} for the legend above the table."""
+        """The developer's rules with a note, as {"classes", "note", "kind"} for the legend above
+        the table (the user's highlights are listed by the table, with remove links)."""
         items = []
         for rule in self.rules:
-            if not rule.get("note"):
+            if not rule.get("note") or rule.get("user"):
                 continue
             classes = [
                 f"dt-{key}-{rule[key]}" for key in ("fill", "text", "icon", "bar") if key in rule

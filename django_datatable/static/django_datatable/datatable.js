@@ -111,16 +111,14 @@ document.addEventListener("alpine:init", () => {
     },
   }));
 
-  // Advanced filter rules. The settings (columns, tests, rules in use) come from a JSON
-  // <script> the server writes next to the pop-up. Each finished rule becomes one hidden
-  // "af" value, e.g. "qty:gt:10" or "qty:between:5:9"; half-filled rules are left out.
-  Alpine.data("dtBuilder", (configId) => {
-    const config = JSON.parse(document.getElementById(configId).textContent);
+  // A list of rules "column, test, value", shared by the advanced filter and the highlights.
+  // The settings (columns, tests, rules in use) come from a JSON <script> the server writes
+  // next to the pop-up. `look` is what a new rule starts with besides its condition.
+  const dtRuleList = (config, look = {}) => {
     let nextId = 0;
     return {
       fields: config.fields,
       ops: config.ops,
-      join: config.join,
       rules: [],
       init() {
         this.rules = config.rules.map((rule) => ({ ...rule, id: nextId++ }));
@@ -146,7 +144,7 @@ document.addEventListener("alpine:init", () => {
         rule.value2 = "";
       },
       add() {
-        const rule = { id: nextId++, field: this.fields[0].name, op: "", value: "", value2: "" };
+        const rule = { id: nextId++, field: this.fields[0].name, op: "", value: "", value2: "", ...look };
         this.reset(rule);
         this.rules.push(rule);
       },
@@ -154,15 +152,47 @@ document.addEventListener("alpine:init", () => {
         this.rules.splice(index, 1);
         if (!this.rules.length) this.add();
       },
+      // Finished rules only; half-filled ones are left out.
+      finished() {
+        return this.rules.filter((rule) => !this.needsValue(rule) || (rule.value !== "" && (rule.op !== "between" || rule.value2 !== "")));
+      },
+      // A rule's condition as text, e.g. "qty:gt:10" or "qty:between:5:9".
+      condition(rule) {
+        const parts = [rule.field, rule.op];
+        if (this.needsValue(rule)) parts.push(rule.value);
+        if (rule.op === "between") parts.push(rule.value2);
+        return parts.join(":");
+      },
+    };
+  };
+  const dtConfig = (configId) => JSON.parse(document.getElementById(configId).textContent);
+
+  // Advanced filter: each finished rule becomes one hidden "af" value.
+  Alpine.data("dtBuilder", (configId) => {
+    const config = dtConfig(configId);
+    return {
+      ...dtRuleList(config),
+      join: config.join,
       encoded() {
-        return this.rules
-          .filter((rule) => !this.needsValue(rule) || (rule.value !== "" && (rule.op !== "between" || rule.value2 !== "")))
-          .map((rule) => {
-            const parts = [rule.field, rule.op];
-            if (this.needsValue(rule)) parts.push(rule.value);
-            if (rule.op === "between") parts.push(rule.value2);
-            return parts.join(":");
-          });
+        return this.finished().map((rule) => this.condition(rule));
+      },
+    };
+  });
+
+  // Highlights: each finished rule becomes one hidden "hl" value, colour:style:target:condition
+  // (e.g. "red:fill:row:kind:eq:metal"), and each column with bars one "green:bar:qty".
+  Alpine.data("dtHighlight", (configId) => {
+    const config = dtConfig(configId);
+    return {
+      ...dtRuleList(config, { colour: config.colours[0][0], style: "fill", target: "row" }),
+      max: config.max,
+      colours: config.colours,
+      numbers: config.numbers,
+      bars: config.bars,
+      encoded() {
+        const rules = this.finished().map((rule) => `${rule.colour}:${rule.style}:${rule.target}:${this.condition(rule)}`);
+        const bars = Object.entries(this.bars).filter(([, colour]) => colour).map(([name, colour]) => `${colour}:bar:${name}`);
+        return [...rules.slice(0, this.max), ...bars];
       },
     };
   });

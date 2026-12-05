@@ -97,6 +97,14 @@ TEXT_LOOKUPS = {
 }  # fmt: skip
 BUILDER_CHOICE_LIMIT = 500  # most values offered in the builder's list for one column
 
+# Highlights (highlights=True): the user's own colours, one URL value per rule, e.g.
+# ?hl=red:fill:row:kind:eq:metal  (colour:style:target:field:op:value, the condition as in "af";
+# target "row" or "cell" = the cell of the tested column) or ?hl=green:bar:qty (bars in a number
+# column). The developer's formats come first, so their colours win.
+HIGHLIGHT_COLOURS = {"red": "error", "amber": "warning", "green": "success", "blue": "info"}
+HIGHLIGHT_STYLES = {"fill": "Fill", "text": "Text", "bold": "Bold text"}
+HIGHLIGHT_LIMIT = 5  # most highlight rules (bars not counted)
+
 
 @dataclass
 class Column:
@@ -190,11 +198,16 @@ class DataTable:
         filter_builder=True,
         formats=(),
         format_legend=False,
+        highlights=True,
     ):
         # formats       - conditional formatting rules (colour a row or cell when it matches);
         #                 see django_datatable/formatting.py. Row templates use the
         #                 {% dt_row %} / {% dt_cell %} tags from {% load datatable %}.
         # format_legend - show the rules that have a note above the table (off by default)
+        # highlights    - a paint brush icon above the table: users colour the rows or cells
+        #                 that match their own rules, and add bars to number columns (kept in
+        #                 the URL as "hl"). On by default; colours show only where the row
+        #                 template uses the dt_row / dt_cell tags (pass False to hide the icon).
         # filter_builder - one icon above the table opens an "Advanced filter": rules on any
         #                  filterable column, joined by AND (all) or OR (any). On by default;
         #                  it works together with the funnel on each column.
@@ -249,6 +262,11 @@ class DataTable:
         self._shortcuts = shortcuts
         self.format_legend = format_legend
         self.formatting = Formatting(self, formats)  # checks the rules now: a typo fails here
+        self.highlights = highlights and any(column.filterable for column in self.columns)
+        self.highlight_rules: list[dict] = []  # read from the URL: column, op, values, look
+        self.highlight_bars: dict = {}  # number column name -> colour name
+        if self.highlights:
+            self._read_highlights()
 
     # ---------- reading the URL ----------
 
@@ -276,32 +294,116 @@ class DataTable:
         """The advanced filter's rules from the URL, joined into one condition (None if none)."""
         parts = []
         for raw in self.params.getlist("af"):
-            name, _, rest = raw.partition(":")
-            op, _, value = rest.partition(":")
-            column = self.by_name.get(name)
-            if not column or not column.filterable or op not in dict(BUILDER_OPS[column.type]):
-                logger.info("Table %s: advanced filter rule not understood: %r", self.table_id, raw)
-                self.errors.append("A rule in the advanced filter was not understood, so it was skipped.")
-                continue
-            if op in NO_VALUE_OPS:
-                values = []
-            elif op == "between":
-                values = [part.strip() for part in value.split(":", 1)]
-                if len(values) != 2 or not all(values):
-                    continue  # a half-filled rule is ignored, like an empty filter box
-            else:
-                values = [value.strip()]
-                if not values[0]:
-                    continue
             try:
-                parts.append(self._rule_condition(column, op, values))
+                rule = self._read_condition(raw)
+                if rule is None:
+                    continue  # a half-filled rule is ignored, like an empty filter box
+                parts.append(self._rule_condition(*rule))
             except ValueError as error:
-                self.errors.append(str(error))
+                logger.info("Table %s: advanced filter rule skipped: %r", self.table_id, raw)
+                message = "A rule in the advanced filter was not understood, so it was skipped."
+                self.errors.append(str(error) or message)
                 continue
-            self.builder_rules.append({"column": column, "op": op, "values": values})
+            self.builder_rules.append(dict(zip(("column", "op", "values"), rule)))
         if not parts:
             return None
         return self._join_rules(parts, self.builder_join)
+
+    def _read_condition(self, text: str):
+        """(column, op, values) from "field:op:value" ("field:between:low:high"; blank tests
+        have no value). None when half filled; ValueError (no message) when not understood."""
+        name, _, rest = text.partition(":")
+        op, _, value = rest.partition(":")
+        column = self.by_name.get(name)
+        if not column or not column.filterable or op not in dict(BUILDER_OPS[column.type]):
+            raise ValueError
+        if op in NO_VALUE_OPS:
+            return column, op, []
+        if op == "between":
+            values = [part.strip() for part in value.split(":", 1)]
+            return (column, op, values) if len(values) == 2 and all(values) else None
+        return (column, op, [value.strip()]) if value.strip() else None
+
+    def _read_highlights(self):
+        """The user's highlight rules and bars from the URL, added after the developer's formats."""
+        for index, raw in enumerate(self.params.getlist("hl")):
+            colour, _, rest = raw.partition(":")
+            style, _, rest = rest.partition(":")
+            try:
+                if colour not in HIGHLIGHT_COLOURS:
+                    raise ValueError
+                if style == "bar":
+                    column = self.by_name.get(rest)
+                    if not column or column.type != NUMBER or not column.filterable:
+                        raise ValueError
+                    self.highlight_bars.setdefault(column.name, colour)
+                    continue
+                target, _, condition = rest.partition(":")
+                if style not in HIGHLIGHT_STYLES or target not in ("row", "cell"):
+                    raise ValueError
+                rule = self._read_condition(condition)
+                if rule is None or len(self.highlight_rules) >= HIGHLIGHT_LIMIT:
+                    continue
+                test = self._row_test(*rule)  # parses numbers / dates: a bad one fails here
+            except ValueError:
+                logger.info("Table %s: highlight skipped: %r", self.table_id, raw)
+                self.errors.append("A highlight was not understood, so it was skipped.")
+                continue
+            column, op, values = rule
+            self.highlight_rules.append(
+                {
+                    "column": column, "op": op, "values": values, "colour": colour,
+                    "style": style, "target": target, "condition": condition,
+                    "index": index, "test": test,
+                }
+            )  # fmt: skip
+        user_rules = []
+        for rule in self.highlight_rules:
+            theme = HIGHLIGHT_COLOURS[rule["colour"]]
+            user_rules.append(
+                {
+                    "apply_to": "row" if rule["target"] == "row" else rule["column"].name,
+                    "fill" if rule["style"] == "fill" else "text": theme,
+                    "bold": rule["style"] == "bold",
+                    "note": self._rule_text(rule["column"], rule["op"], rule["values"]),
+                    "test": rule["test"],
+                }
+            )
+        for name, colour in self.highlight_bars.items():
+            user_rules.append({"apply_to": name, "bar": HIGHLIGHT_COLOURS[colour]})
+        self.formatting.add_user_rules(user_rules)
+
+    def _row_test(self, column, op, values):
+        """One rule as a test function `row -> bool`, with the same meaning as the filter."""
+        field = self._field(column.name)
+        # A foreign key column is filtered by its id (user_id), not by the related object.
+        name = field.attname if getattr(field, "many_to_one", False) else column.name
+        if op in NO_VALUE_OPS:
+            want_blank = op == "blank"
+            return lambda row: (self._value(row, name) in (None, "")) == want_blank
+        if column.type == TEXT:
+            test, needle = TEXT_TESTS[op], values[0].lower()
+            return lambda row: test(str(self._value(row, name) or "").lower(), needle)
+        if column.type == CHOICE:
+            want_equal = op == "eq"
+            return lambda row: (_option_key(self._value(row, name)) == values[0]) == want_equal
+        parsed = [self._parse(column, value) for value in values]
+        low, high = sorted(parsed) if op == "between" else (parsed[0], None)
+        test = RANGE_TESTS[op]
+
+        def check(row):
+            value = self._value(row, name)
+            if isinstance(value, datetime) and column.type == DATE:
+                aware = timezone.is_aware(value)
+                value = (timezone.localtime(value) if aware else value).date()
+            if value is None:
+                return op == "ne"  # an empty cell is "not equal", as in the database filter
+            try:
+                return test(value, low, high)
+            except TypeError:
+                return False
+
+        return check
 
     def _rule_condition(self, column, op, values):
         """One advanced filter rule as a Q."""
@@ -445,7 +547,7 @@ class DataTable:
 
     def _state(self, drop=(), add=()) -> list[tuple[str, str]]:
         """Current table settings as URL pairs, without `drop` names, plus `add` pairs."""
-        names = [*self.keep, "q", "sort", "per_page", "af", "af_join"] + [
+        names = [*self.keep, "q", "sort", "per_page", "af", "af_join", "hl"] + [
             name for column in self.columns for name in column.param_names
         ]
         pairs = [
@@ -578,17 +680,19 @@ class DataTable:
     @property
     def builder_text(self) -> str:
         """The rules in words, e.g. "Qty > 10 or Kind is metal"."""
-        words = []
-        for rule in self.builder_rules:
-            column, op, values = rule["column"], rule["op"], rule["values"]
-            shown = [column.label_for(value) for value in values]
-            text = f"{column.label} {dict(BUILDER_OPS[column.type])[op]}"
-            if op == "between":
-                text += f" {shown[0]} and {shown[1]}"
-            elif shown:
-                text += f" {shown[0]}" if column.type != TEXT else f" “{shown[0]}”"
-            words.append(text)
+        words = [self._rule_text(r["column"], r["op"], r["values"]) for r in self.builder_rules]
         return f" {self.builder_join} ".join(words)
+
+    @staticmethod
+    def _rule_text(column, op, values) -> str:
+        """One rule in words, e.g. "Qty > 10" or "Code contains “ab”"."""
+        shown = [column.label_for(value) for value in values]
+        text = f"{column.label} {dict(BUILDER_OPS[column.type])[op]}"
+        if op == "between":
+            return text + f" {shown[0]} and {shown[1]}"
+        if shown:
+            return text + (f" {shown[0]}" if column.type != TEXT else f" “{shown[0]}”")
+        return text
 
     @property
     def builder_clear_url(self) -> str:
@@ -627,6 +731,100 @@ class DataTable:
         ]
         return {"fields": fields, "ops": BUILDER_OPS, "join": self.builder_join, "rules": rules}
 
+    # ---------- highlights (the user's own colours) ----------
+
+    @property
+    def highlight_count(self) -> int:
+        return len(self.highlight_rules) + len(self.highlight_bars)
+
+    @property
+    def highlight_styles(self):
+        return HIGHLIGHT_STYLES.items()
+
+    @property
+    def highlight_clear_url(self) -> str:
+        return self.link(drop={"hl"})
+
+    @property
+    def highlight_hidden(self):
+        return self.hidden_fields(drop={"hl"})
+
+    @property
+    def highlight_dom_id(self) -> str:
+        return f"{self.table_id}-highlights"
+
+    @cached_property
+    def highlight_config(self) -> dict:
+        """What the highlight pop-up needs (sent to the page as JSON); the columns and tests are
+        the advanced filter's."""
+        rules = [
+            {
+                "field": rule["column"].name,
+                "op": rule["op"],
+                "value": rule["values"][0] if rule["values"] else "",
+                "value2": rule["values"][1] if len(rule["values"]) > 1 else "",
+                "colour": rule["colour"],
+                "style": rule["style"],
+                "target": rule["target"],
+            }
+            for rule in self.highlight_rules
+        ]
+        numbers = [c for c in self.columns if c.type == NUMBER and c.filterable]
+        return {
+            "fields": self.builder_config["fields"],
+            "ops": BUILDER_OPS,
+            "rules": rules,
+            "max": HIGHLIGHT_LIMIT,
+            "colours": [[name, theme, name.title()] for name, theme in HIGHLIGHT_COLOURS.items()],
+            "numbers": [[column.name, column.label] for column in numbers],
+            "bars": {column.name: self.highlight_bars.get(column.name, "") for column in numbers},
+        }
+
+    def _without_highlight(self, drop) -> str:
+        """This page with one "hl" value taken out (by its place in the URL, or a bar's column)."""
+        kept = []
+        for index, raw in enumerate(self.params.getlist("hl")):
+            _, _, rest = raw.partition(":")
+            style, _, rest = rest.partition(":")
+            if raw and index != drop and not (style == "bar" and rest == drop):
+                kept.append(("hl", raw))
+        return self.link(drop={"hl"}, add=kept)
+
+    @cached_property
+    def highlight_legend(self) -> list[dict]:
+        """The user's highlights for the legend: what each colour means, and links to remove it
+        or to show only its rows (it becomes an advanced filter rule)."""
+        if not self.highlights:
+            return []
+        items = []
+        used = set(self.params.getlist("af"))
+        for rule in self.highlight_rules:
+            theme = HIGHLIGHT_COLOURS[rule["colour"]]
+            style = rule["style"]
+            text = self._rule_text(rule["column"], rule["op"], rule["values"])
+            show_filter = self.filter_builder and rule["condition"] not in used
+            items.append(
+                {
+                    "text": text + (" (row)" if rule["target"] == "row" else " (cell)"),
+                    "kind": "fill" if style == "fill" else "text",
+                    "classes": f"dt-fill-{theme}" if style == "fill"
+                    else f"dt-text-{theme}" + (" dt-bold" if style == "bold" else ""),
+                    "remove_url": self._without_highlight(rule["index"]),
+                    "filter_url": self.link(add=[("af", rule["condition"])]) if show_filter else "",
+                }
+            )  # fmt: skip
+        for name, colour in self.highlight_bars.items():
+            items.append(
+                {
+                    "text": f"{self.by_name[name].label} bars",
+                    "kind": "fill",
+                    "classes": f"dt-bar-{HIGHLIGHT_COLOURS[colour]}",
+                    "remove_url": self._without_highlight(name),
+                    "filter_url": "",
+                }
+            )
+        return items
+
     def _builder_options(self, column) -> list[list[str]]:
         """[value, label] pairs for a choice column's list: its choices, else the values in use."""
         if column.choices:
@@ -660,7 +858,9 @@ class DataTable:
 
     @property
     def clear_all_url(self) -> str:
-        return self.link(drop={name for name, _ in self._state()} - {"sort", "per_page", *self.keep})
+        # Highlights stay: they colour rows, they don't hide any.
+        keep = {"sort", "per_page", "hl", *self.keep}
+        return self.link(drop={name for name, _ in self._state()} - keep)
 
     @cached_property
     def shortcuts(self) -> list[dict]:
@@ -849,29 +1049,7 @@ class RowsTable(DataTable):
 
     def _rule_condition(self, column, op, values):
         """One advanced filter rule as a test function `row -> bool` (same rules as the Q)."""
-        name = column.name
-        if op in NO_VALUE_OPS:
-            want_blank = op == "blank"
-            return lambda row: (row.get(name) in (None, "")) == want_blank
-        if column.type == TEXT:
-            test, needle = TEXT_TESTS[op], values[0].lower()
-            return lambda row: test(str(row.get(name) or "").lower(), needle)
-        if column.type == CHOICE:
-            want_equal = op == "eq"
-            return lambda row: (_option_key(row.get(name)) == values[0]) == want_equal
-        parsed = [self._parse(column, value) for value in values]
-        low, high = sorted(parsed) if op == "between" else (parsed[0], None)
-        test = RANGE_TESTS[op]
-
-        def check(row):
-            value = row.get(name)
-            if isinstance(value, datetime) and column.type == DATE:
-                value = value.date()
-            if value is None:
-                return op == "ne"  # an empty cell is "not equal", as in the database table
-            return test(value, low, high)
-
-        return check
+        return self._row_test(column, op, values)
 
     @staticmethod
     def _join_rules(parts, join):

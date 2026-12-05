@@ -1,0 +1,69 @@
+{% comment %}
+  Highlights (highlights=True): a paint brush icon opens the user's own colour rules (same
+  pickers as the advanced filter) and bars for number columns. Alpine builds one hidden "hl"
+  value per rule or bar when the form is sent. Needs `table`.
+{% endcomment %}
+{{ table.highlight_config|json_script:table.highlight_dom_id }}
+<div x-data="dtPopup(600)" @click.outside="close()" @keydown.escape.window="close()" @resize.window="open && place()" @scroll.window.capture="open && place()">
+  <button type="button" x-ref="button" @click="toggle()" :aria-expanded="open" aria-label="Highlight"
+          class="btn btn-sm btn-square {% if table.highlight_count %}btn-primary{% else %}btn-outline btn-primary{% endif %} dt-builder-button"
+          title="{% if table.highlight_count %}Highlights are on. Click to change them.{% else %}Highlight: colour the rows or cells that match your rules, or add bars to number columns{% endif %}">
+    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 3a2.1 2.1 0 0 1 3 3l-8.5 8.5-3-3Z"/><path d="M9.5 11.5c-2 0-3.5 1.5-3.5 3.5 0 1.5-1 3-3 3 1.5 1.5 3.5 2 5.5 2 3 0 4.5-2 4.5-4.5Z"/></svg>
+    {% if table.highlight_count %}<span class="dt-builder-count">{{ table.highlight_count }}</span>{% endif %}
+  </button>
+  <div x-ref="panel" x-show="open" x-cloak :style="style" class="dt-panel card card-sm bg-base-100 text-base-content shadow-xl" role="dialog" aria-label="Highlight">
+    <form class="card-body gap-3" hx-get="{{ table.base_url }}" hx-push-url="{{ table.push_url }}" x-data="dtHighlight('{{ table.highlight_dom_id }}')">
+      {% for name, value in table.highlight_hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+      <div>
+        <p class="font-bold">Highlight</p>
+        <p class="text-sm text-base-content/70">Colour the rows or cells that match. Every row stays in the table; the first matching rule wins.</p>
+      </div>
+      <template x-for="(rule, index) in rules" :key="rule.id">
+        <div class="dt-highlight-rule">
+          <div class="dt-builder-rule">
+            {% include "django_datatable/rule_fields.html" %}
+            <button type="button" class="btn btn-sm btn-ghost btn-square" @click="remove(index)" aria-label="Remove this rule" title="Remove this rule">✕</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-sm">
+            <span class="flex items-center gap-1" role="group" aria-label="Colour">
+              <template x-for="colour in colours" :key="colour[0]">
+                <button type="button" class="dt-swatch" :class="rule.colour === colour[0] && 'dt-swatch-on'" :style="{ background: `var(--color-${colour[1]})` }"
+                        @click="rule.colour = colour[0]" :aria-pressed="rule.colour === colour[0]" :aria-label="colour[2]" :title="colour[2]"></button>
+              </template>
+            </span>
+            <select x-model="rule.style" class="select select-sm w-auto" aria-label="Style" title="Fill colours the background; Text and Bold text colour the letters">
+              {% for value, label in table.highlight_styles %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+            <select x-model="rule.target" class="select select-sm w-auto" aria-label="What to colour">
+              <option value="row">the whole row</option>
+              <option value="cell" x-text="`the ${field(rule).label} cell`">the cell</option>
+            </select>
+          </div>
+        </div>
+      </template>
+      <button type="button" class="link link-primary self-start text-sm" x-show="rules.length < max" @click="add()" title="Add another rule">+ Add rule</button>
+      <p class="text-xs text-base-content/60" x-show="rules.length >= max" x-cloak x-text="`Up to ${max} rules.`"></p>
+      <template x-if="numbers.length">
+        <div class="flex flex-col gap-1 border-t border-base-300 pt-3">
+          <p class="text-sm font-bold">Bars</p>
+          <p class="text-xs text-base-content/60">A full bar is the largest value among the rows that pass the filters.</p>
+          <template x-for="pair in numbers" :key="pair[0]">
+            <div class="flex items-center gap-2 text-sm">
+              <span class="w-32 truncate" x-text="pair[1]" :title="pair[1]"></span>
+              <button type="button" class="btn btn-xs" :class="bars[pair[0]] ? 'btn-ghost' : 'btn-active'" @click="bars[pair[0]] = ''" :aria-pressed="!bars[pair[0]]" :aria-label="`No bars in ${pair[1]}`">off</button>
+              <template x-for="colour in colours" :key="colour[0]">
+                <button type="button" class="dt-swatch" :class="bars[pair[0]] === colour[0] && 'dt-swatch-on'" :style="{ background: `var(--color-${colour[1]})` }"
+                        @click="bars[pair[0]] = colour[0]" :aria-pressed="bars[pair[0]] === colour[0]" :aria-label="`${colour[2]} bars in ${pair[1]}`" :title="`${colour[2]} bars`"></button>
+              </template>
+            </div>
+          </template>
+        </div>
+      </template>
+      <template x-for="value in encoded()"><input type="hidden" name="hl" :value="value"></template>
+      <div class="flex justify-end gap-2">
+        {% if table.highlight_count %}<a href="{{ table.highlight_clear_url }}" hx-get="{{ table.highlight_clear_url }}" hx-push-url="{{ table.push_url }}" class="btn btn-sm btn-ghost" title="Remove every highlight and bar">Remove all</a>{% endif %}
+        <button type="submit" class="btn btn-sm btn-primary" title="Colour the table with these rules">Apply</button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -56,6 +56,11 @@ return table_response(
 <tr><td>{{ row.code }}</td><td>{{ row.uom }}</td></tr>
 ```
 
+`row_template` is optional. Leave it out and the built-in row writes each column's value (choice
+label, Yes / No, dates and numbers in the site's format), with conditional formatting and
+highlights working. Write your own for links, buttons, a tick box column or an Actions column;
+`{% dt_value row column %}` (from `{% load datatable %}`) writes one cell's value the same way.
+
 Page `items/list.html` just does `{% include "items/partials/item_table.html" %}`.
 
 `base_url` is where every click of the table goes (sort, pages, filters, CSV). Usually it is
@@ -113,6 +118,17 @@ In the row template (cells that need their own classes pass them last, not as a 
 ```
 More detail in `django_datatable/formatting.py`.
 
+**Highlights (users colour the table).** `highlights=True` adds a paint brush icon next to the
+advanced filter. Users pick rules with the same pickers (column, test, value), a colour (red,
+amber, green, blue), a style (fill, text, bold text) and whether to colour the whole row or the
+tested column's cell; up to 5 rules, first match wins. A Bars section turns on bars in any
+number column, in the same 4 colours. Every row stays; only colours change. The choices sit in
+the URL (`?hl=red:fill:row:kind:eq:metal&hl=green:bar:qty`), so links share them, and the legend
+lists them with ✕ (remove) and a funnel (show only those rows, as an advanced filter rule).
+Your own `formats` come first, so their colours win. Clear all keeps the highlights; the CSV
+ignores them. On by default; colours show in the built-in row and in your own row templates
+that use `dt_row` / `dt_cell`, so pass `highlights=False` on tables whose rows don't use them.
+
 ## Options (all optional)
 
 ```python
@@ -124,7 +140,8 @@ DataTable(..., density_switch=False,  # on by default: S / M / L row height butt
                 striped=True,         # alternate row shading (off by default)
                 freeze_first_column=True,  # first column (header and cells) stays put when scrolling sideways
                 page_sizes=(10, 25, 50),  # the "per page" choices
-                filter_builder=False)  # on by default: "Advanced filter" icon (rules joined by AND / OR)
+                filter_builder=False,  # on by default: "Advanced filter" icon (rules joined by AND / OR)
+                highlights=False)  # on by default: paint brush icon, users colour rows / cells (needs dt_row / dt_cell)
 ```
 Colours follow your DaisyUI theme. Rows fade while a click is loading (always on).
 

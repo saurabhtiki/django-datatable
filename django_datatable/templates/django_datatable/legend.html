@@ -1,11 +1,27 @@
-{# Above the table: what the colours and dots mean (format_legend=True). Needs `table`. #}
+{# Above the table: what the colours and dots mean (the developer's notes when format_legend=True, and the user's highlights). Needs `table`. #}
 <div class="dt-legend mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" aria-label="What the colours mean">
-  {% for item in table.formatting.legend %}
-    <span class="inline-flex items-center gap-1.5">
-      {% if item.kind == "icon" %}<span class="{{ item.classes }}" aria-hidden="true"></span>
-      {% elif item.kind == "fill" %}<span class="dt-legend-swatch {{ item.classes }}" aria-hidden="true"></span>
-      {% else %}<span class="{{ item.classes }}" aria-hidden="true">Aa</span>{% endif %}
-      {{ item.note }}
+  {% if table.format_legend %}
+    {% for item in table.formatting.legend %}
+      <span class="inline-flex items-center gap-1.5">
+        {% if item.kind == "icon" %}<span class="{{ item.classes }}" aria-hidden="true"></span>
+        {% elif item.kind == "fill" %}<span class="dt-legend-swatch {{ item.classes }}" aria-hidden="true"></span>
+        {% else %}<span class="{{ item.classes }}" aria-hidden="true">Aa</span>{% endif %}
+        {{ item.note }}
+      </span>
+    {% endfor %}
+  {% endif %}
+  {% if table.highlight_legend %}
+    <span class="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span class="text-base-content/70">Your highlights:</span>
+      {% for item in table.highlight_legend %}
+        <span class="inline-flex items-center gap-1">
+          {% if item.kind == "fill" %}<span class="dt-legend-swatch {{ item.classes }}" aria-hidden="true"></span>
+          {% else %}<span class="{{ item.classes }}" aria-hidden="true">Aa</span>{% endif %}
+          {{ item.text }}
+          {% if item.filter_url %}<a href="{{ item.filter_url }}" hx-get="{{ item.filter_url }}" hx-push-url="{{ table.push_url }}" class="btn btn-ghost btn-xs btn-square" aria-label="Show only these rows" title="Show only these rows (adds this rule to the advanced filter)"><svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5Z"/></svg></a>{% endif %}
+          <a href="{{ item.remove_url }}" hx-get="{{ item.remove_url }}" hx-push-url="{{ table.push_url }}" class="btn btn-ghost btn-xs btn-square" aria-label="Remove this highlight" title="Remove this highlight">✕</a>
+        </span>
+      {% endfor %}
     </span>
-  {% endfor %}
+  {% endif %}
 </div>

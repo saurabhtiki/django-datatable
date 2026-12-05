@@ -2,6 +2,23 @@
 
 Newest first. Bump `version` in `pyproject.toml` and `django_datatable/__init__.py` for each release, then `git tag vX.Y.Z`.
 
+## 0.9.0
+- New **highlights** (on by default; `highlights=False` hides them): a paint brush icon next to the advanced
+  filter lets users colour the rows or cells that match their own rules, using the same pickers
+  (column, test, value) plus a colour (red, amber, green, blue), a style (fill, text, bold text)
+  and row or cell. Up to 5 rules; bars for any number column in the same 4 colours. Kept in the
+  URL as `hl` (`?hl=red:fill:row:kind:eq:metal&hl=green:bar:qty`) and carried by sort, pages,
+  filters and CSV links; Clear all keeps them. The legend lists them with ✕ to remove one and a
+  funnel to show only its rows (adds it to the advanced filter). The developer's `formats` win.
+  A bad `hl` value is skipped with a note. Colours show only where the row template uses the
+  `dt_row` / `dt_cell` tags: pass `highlights=False` on tables whose rows don't.
+- `row_template` is now optional: without it a built-in row (`django_datatable/row.html`) writes
+  each column's value, with formatting and highlights working. The new `{% dt_value row column %}`
+  tag writes one cell's value the same way (choice label, Yes / No, site date / number format).
+- `dt_row` / `dt_cell` take several class arguments and drop empty ones, so a filter can switch
+  a class on: `{% dt_cell row "qty" "text-right" row.late|yesno:"font-bold," %}`.
+- The column / test / value pickers moved to `django_datatable/rule_fields.html`, shared by both pop-ups.
+
 ## 0.8.0
 - New **conditional formatting**: `formats=[...]` colours a row or a cell when its values match
   a rule. Rules are plain dicts, checked when the table is made (a typo raises `ValueError`):

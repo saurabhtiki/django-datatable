@@ -1,7 +1,10 @@
 {% comment %}
   A whole list table (search, shortcuts, chips, CSV, header with filters, rows, pager).
-  Needs: table, row_template (draws one <tr>, gets `row`), empty_text (no rows at all).
+  Needs: table, empty_text (no rows at all).
   Optional:
+    row_template     draws one <tr>, gets `row`. Left out, the built-in row.html writes each
+                     column's value (formatting and highlights work). Needed for links, buttons,
+                     a lead_heading cell or an Actions column.
     actions_heading  adds a last “Actions” column for buttons.
     lead_heading     a template drawn in a narrow first header cell (class dt-lead), e.g. a
                      “select all” tick box. Each row must then start with <td class="dt-lead">…</td>.
@@ -12,14 +15,14 @@
 <div id="{{ table.table_id }}" class="dt-wrap" hx-target="#{{ table.table_id }}" hx-swap="outerHTML" hx-indicator="this"{% if alpine_state %} x-data="{{ alpine_state }}"{% endif %}>
   {% if table.has_any_rows %}
     {% include "django_datatable/toolbar.html" %}
-    {% if table.format_legend and table.formatting.legend %}{% include "django_datatable/legend.html" %}{% endif %}
+    {% if table.format_legend and table.formatting.legend or table.highlight_legend %}{% include "django_datatable/legend.html" %}{% endif %}
     {% if above_table %}{% include above_table %}{% endif %}
     <div class="dt-scroll overflow-x-auto rounded-box bg-base-100{% if table.sticky_header %} dt-scroll-sticky{% endif %}">
       <table class="table table-sm data-table{% if table.striped %} table-zebra{% endif %}{% if table.bordered %} dt-bordered{% endif %}{% if table.freeze_first_column %} dt-freeze{% endif %}{% if lead_heading %} dt-has-lead{% endif %}">
         <thead><tr>{% if lead_heading %}<th class="dt-lead">{% include lead_heading %}</th>{% endif %}{% include "django_datatable/head_cells.html" %}{% if actions_heading %}<th class="text-right">Actions</th>{% endif %}</tr></thead>
         <tbody>
           {% for row in table.page %}
-            {% include row_template %}
+            {% include row_template|default:"django_datatable/row.html" %}
           {% empty %}
             <tr><td colspan="{{ table.columns|length|add:2 }}" class="py-6 text-center text-base-content/70">Nothing matches your filters. <a href="{{ table.clear_all_url }}" hx-get="{{ table.clear_all_url }}" hx-push-url="true" class="link link-primary" title="Remove every filter and the search">Clear all filters</a></td></tr>
           {% endfor %}

@@ -24,25 +24,7 @@
       </div>
       <template x-for="(rule, index) in rules" :key="rule.id">
         <div class="dt-builder-rule">
-          <select x-model="rule.field" @change="reset(rule)" class="select select-sm" aria-label="Column">
-            <template x-for="item in fields" :key="item.name"><option :value="item.name" x-text="item.label" :selected="item.name === rule.field"></option></template>
-          </select>
-          <select x-model="rule.op" class="select select-sm" aria-label="Test">
-            <template x-for="pair in opsFor(rule)" :key="pair[0]"><option :value="pair[0]" x-text="pair[1]" :selected="pair[0] === rule.op"></option></template>
-          </select>
-          <div class="dt-builder-values">
-            <template x-if="needsValue(rule) && field(rule).type === 'choice'">
-              <select x-model="rule.value" class="select select-sm" aria-label="Value">
-                <template x-for="pair in field(rule).options" :key="pair[0]"><option :value="pair[0]" x-text="pair[1]" :selected="pair[0] === rule.value"></option></template>
-              </select>
-            </template>
-            <template x-if="needsValue(rule) && field(rule).type !== 'choice'">
-              <input :type="inputType(rule)" step="any" x-model="rule.value" class="input input-sm" aria-label="Value" autocomplete="off">
-            </template>
-            <template x-if="rule.op === 'between'">
-              <span class="contents"><span class="text-sm">and</span><input :type="inputType(rule)" step="any" x-model="rule.value2" class="input input-sm" aria-label="Second value" autocomplete="off"></span>
-            </template>
-          </div>
+          {% include "django_datatable/rule_fields.html" %}
           <button type="button" class="btn btn-sm btn-ghost btn-square" @click="remove(index)" aria-label="Remove this rule" title="Remove this rule">✕</button>
         </div>
       </template>

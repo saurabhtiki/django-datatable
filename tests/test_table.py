@@ -6,7 +6,7 @@ from django.http import QueryDict
 from django.template.loader import render_to_string
 from django.test import RequestFactory
 
-from django_datatable import CHOICE, NUMBER, Column, DataTable, RowsTable, table_response
+from django_datatable import CHOICE, DATE, NUMBER, Column, DataTable, RowsTable, table_response
 from tests.models import Thing
 
 COLUMNS = [
@@ -344,3 +344,141 @@ def test_legend_is_off_by_default_and_csv_ignores_formats(things):
 def test_row_templates_without_rules_are_unchanged(things):
     html = render_formats(make())
     assert '<tr ><td >Bolt</td>' in html and 'class="text-right"' in html
+
+
+# ---------- highlights (the user's own colours, ?hl=) ----------
+
+
+def test_highlights_colour_rows_and_cells(things):
+    table = make("hl=red:fill:row:kind:eq:metal&hl=amber:bold:cell:qty:lt:5", highlights=True)
+    html = render_formats(table)
+    assert '<tr class="dt-fill-error" title="Kind is metal">' in row_html(html, "Bolt")
+    nut = row_html(html, "nut")
+    assert 'class="text-right dt-text-warning dt-bold" title="Qty &lt; 5"' in nut
+    assert "<tr >" in row_html(html, "Rope") and len(table.page) == 4  # colours only: no row hidden
+
+
+def test_highlight_tests_match_the_filter_tests(things):
+    def coloured(rule):
+        table = make(f"hl=blue:text:row:{rule}", highlights=True)
+        return sorted(row.code for row in table.page if table.formatting.for_row(row))
+
+    assert coloured("code:starts:b") == ["Bolt"]  # any case, like the filter
+    assert coloured("kind:blank") == ["Rope"]
+    assert coloured("qty:between:7:2.5") == ["Rope", "nut"]
+    assert coloured("kind:ne:metal") == ["=1+1", "Rope"]
+    assert coloured("code:ncontains:o") == ["=1+1", "nut"]
+
+
+def test_developer_rules_win_over_highlights(things):
+    formats = [{"apply_to": "row", "when": [["kind", "=", "metal"]], "fill": "success"}]
+    table = make("hl=red:fill:row:qty:gt:0&hl=red:bar:qty", highlights=True, formats=formats)
+    bolt, rope = (table.formatting.for_row(Thing.objects.get(code=code)) for code in ("Bolt", "Rope"))
+    assert bolt["row"]["classes"] == ["dt-fill-success"] and rope["row"]["classes"] == ["dt-fill-error"]
+    assert bolt["qty"]["bar"] == 100 and bolt["qty"]["classes"] == ["dt-bar-error"]
+    dev_bar = make("hl=red:bar:qty", highlights=True, formats=[{"apply_to": "qty", "bar": "info"}])
+    assert dev_bar.formatting.for_row(Thing.objects.get(code="Bolt"))["qty"]["classes"] == ["dt-bar-info"]
+
+
+def test_bad_highlights_are_skipped_and_only_five_rules_count(things):
+    table = make(
+        "hl=pink:fill:row:kind:eq:metal&hl=red:wavy:row:kind:eq:metal&hl=red:fill:col:kind:eq:metal"
+        "&hl=red:fill:row:nope:eq:1&hl=red:fill:row:qty:gt:abc&hl=red:bar:code&hl=red:fill:row:qty:gt:",
+        highlights=True,
+    )
+    assert len(table.errors) == 6 and not table.highlight_rules and not table.highlight_bars
+    many = make("&".join(f"hl=red:fill:row:qty:gt:{n}" for n in range(7)), highlights=True)
+    assert len(many.highlight_rules) == 5 and not many.errors
+
+
+def test_highlights_are_on_by_default_and_can_be_turned_off(things):
+    assert make("hl=red:fill:row:kind:eq:metal").highlight_rules
+    assert "dtHighlight(" in render_table(make())
+    table = make("hl=red:fill:row:kind:eq:metal", highlights=False)
+    assert not table.highlight_rules and not table.formatting.for_row(Thing.objects.get(code="Bolt"))
+    assert "dtHighlight(" not in render_table(table) and "dt-legend" not in render_formats(table)
+
+
+def test_highlight_links_and_legend(things):
+    query = "kind=metal&hl=red:fill:row:qty:gt:5&hl=green:bar:qty"
+    table = make(query, highlights=True)
+    html = render_formats(table)
+    assert html.count("dtHighlight(") == 1 and 'class="dt-builder-count">2<' in html
+    assert "Your highlights:" in html and "Qty &gt; 5 (row)" in html and "Qty bars" in html
+    assert "hl=red" in table.csv_url and "hl=red" in table.header[0]["sort_url"]
+    assert "hl=red" in table.clear_all_url and "kind=" not in table.clear_all_url  # clear keeps colours
+    assert all(name != "hl" for name, _ in table.highlight_hidden)
+    rule, bars = table.highlight_legend
+    assert "hl=green" in rule["remove_url"] and "hl=red" not in rule["remove_url"]
+    assert "hl=red" in bars["remove_url"] and "hl=green" not in bars["remove_url"]
+    assert "af=qty%3Agt%3A5" in rule["filter_url"] and bars["filter_url"] == ""
+    assert codes(make(rule["filter_url"][1:], highlights=True)) == ["Bolt"]
+    assert make(query, highlights=True, filter_builder=False).highlight_legend[0]["filter_url"] == ""
+    config = table.highlight_config
+    assert config["rules"] == [
+        {"field": "qty", "op": "gt", "value": "5", "value2": "", "colour": "red", "style": "fill", "target": "row"}
+    ]
+    assert config["numbers"] == [["qty", "Qty"]] and config["bars"] == {"qty": "green"}
+    assert table.highlight_clear_url == "?kind=metal"
+
+
+def test_highlights_on_rows_table():
+    from datetime import datetime, timedelta
+
+    from django.utils import timezone
+
+    now = timezone.now()
+    rows = [{"code": "a", "seen": now}, {"code": "b", "seen": now - timedelta(days=9)}, {"code": "c", "seen": None}]
+    columns = [Column("code", "Code"), Column("seen", "Seen", type="date")]
+    day = timezone.localdate().isoformat()
+    table = RowsTable(QueryDict(f"hl=green:fill:cell:seen:eq:{day}"), rows, columns, table_id="r", highlights=True)
+    assert [bool(table.formatting.for_row(row)) for row in rows] == [True, False, False]
+    assert isinstance(now, datetime)
+
+
+# ---------- built-in row template (no row_template given) ----------
+
+
+def render_default(table):
+    request = RequestFactory().get("/")
+    return render_to_string("tests/default_table.html", {"table": table}, request=request)
+
+
+def test_default_row_template_writes_values_and_colours(things):
+    kind = Column("kind", "Kind", type=CHOICE, choices={"metal": "Metal"})
+    columns = [COLUMNS[0], kind, COLUMNS[2]]
+    formats = [{"apply_to": "qty", "when": [["qty", ">", 5]], "text": "info"}]
+    query = QueryDict("hl=red:fill:row:kind:eq:metal")
+    table = DataTable(query, Thing.objects.all(), columns, table_id="t", formats=formats)
+    html = render_default(table)
+    bolt = row_html(html, "Bolt")
+    assert '<tr class="dt-fill-error" title="Kind is Metal">' in bolt and "<td >Metal</td>" in bolt
+    assert 'class="text-right tabular-nums dt-text-info"' in bolt and ">10.00</td>" in bolt
+    assert "<td ></td>" in row_html(html, "Rope")  # blank kind: empty cell
+    assert "<td >=1+1</td>" in html  # text is shown as typed (escaping only)
+
+
+def test_default_row_template_on_rows_table():
+    from datetime import date
+
+    rows = [
+        {"code": "a", "ok": True, "due": date(2026, 1, 2)},
+        {"code": "<b>", "ok": False, "due": None},
+    ]
+    columns = [Column("code", "Code"), Column("ok", "OK", type=CHOICE), Column("due", "Due", type=DATE)]
+    table = RowsTable(QueryDict("hl=green:text:cell:code:eq:a"), rows, columns, table_id="r")
+    html = render_default(table)
+    assert (
+        '<td class="dt-text-success" title="Code is “a”">a</td><td >Yes</td><td >Jan. 2, 2026</td>'
+        in html
+    )
+    assert "<td >&lt;b&gt;</td><td >No</td><td ></td>" in html
+
+
+def test_tags_join_several_classes(things):
+    from django.template import Context, Template
+
+    template = Template('{% load datatable %}<td {% dt_cell row "qty" "a" flag|yesno:"b," "" %}>')
+    row = Thing.objects.get(code="Bolt")
+    assert template.render(Context({"table": make(), "row": row, "flag": True})) == '<td class="a b">'
+    assert template.render(Context({"table": make(), "row": row, "flag": False})) == '<td class="a">'

@@ -1,0 +1,3 @@
+{% comment %}The built-in row template: used when the page gives no row_template. Writes each
+column's value; conditional formatting and highlights work on it.{% endcomment %}{% load datatable %}
+<tr {% dt_row row %}>{% for column in table.columns %}<td {% if column.align_right %}{% dt_cell row column.name "text-right tabular-nums" %}{% else %}{% dt_cell row column.name %}{% endif %}>{% dt_value row column %}</td>{% endfor %}</tr>

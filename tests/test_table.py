@@ -102,13 +102,22 @@ def test_table_response_csv_works_for_anonymous_user(things):
     assert response["Content-Type"].startswith("text/csv")
 
 
-def test_header_sticky_cell_sits_above_body_cells():
+def test_frozen_header_cell_sits_above_body_cells():
     from pathlib import Path
 
     import django_datatable
 
     css = Path(django_datatable.__file__).parent / "static/django_datatable/datatable.css"
-    assert ".data-table thead .dt-sticky { z-index: 3; }" in css.read_text(encoding="utf-8")
+    text = css.read_text(encoding="utf-8")
+    assert ".data-table.dt-freeze thead th:first-child," in text and "{ z-index: 3; }" in text
+
+
+def test_first_column_is_not_frozen_unless_asked(things):
+    """Only freezing the header cell (not the body cells) misaligned the table when it
+    scrolled sideways. Now nothing is frozen by default, and the option freezes both."""
+    html = render_table(make())
+    assert "dt-freeze" not in html and "dt-sticky" not in html
+    assert "dt-freeze" in render_table(make(freeze_first_column=True))
 
 
 def render_table(table):
@@ -125,13 +134,13 @@ def test_new_options_are_off_by_default(things):
     assert "dt-bordered" not in html
     assert "dt-scroll-sticky" in html  # sticky header is on unless turned off
     assert "dt-scroll-sticky" not in render_table(make(sticky_header=False))
-    assert "table-zebra" in html  # the old look is unchanged
+    assert "table-zebra" not in html  # no banded rows unless asked
+    assert "table-zebra" in render_table(make(striped=True))
 
 
 def test_look_options_add_their_classes(things):
-    html = render_table(make(striped=False, bordered=True))
+    html = render_table(make(bordered=True))
     assert "dt-bordered" in html and "dt-scroll-sticky" in html
-    assert "table-zebra" not in html
 
 
 def test_density_and_column_menu_show_when_turned_on(things):
@@ -166,11 +175,11 @@ def test_custom_page_sizes(things):
 def test_lead_column_adds_a_first_header_cell(things):
     request = RequestFactory().get("/")
     html = render_to_string("tests/lead_table.html", {"table": make()}, request=request)
-    assert '<th class="dt-lead dt-sticky"><input type="checkbox" name="pick_all"' in html
-    assert "dt-sticky dt-after-lead" in html.split("<thead>")[1].split("</thead>")[0]
+    assert '<th class="dt-lead"><input type="checkbox" name="pick_all"' in html
+    assert "dt-has-lead" in html  # a frozen first column then also keeps the tick boxes in view
     assert 'id="above-note"' in html and 'x-data="{ all: false }"' in html
 
 
 def test_no_lead_column_by_default(things):
     html = render_table(make())
-    assert "dt-lead" not in html and "dt-after-lead" not in html and "x-data=\"{ all" not in html
+    assert "dt-lead" not in html and "dt-has-lead" not in html and "x-data=\"{ all" not in html

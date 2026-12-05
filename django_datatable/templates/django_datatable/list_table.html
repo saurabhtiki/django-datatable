@@ -4,8 +4,7 @@
   Optional:
     actions_heading  adds a last “Actions” column for buttons.
     lead_heading     a template drawn in a narrow first header cell (class dt-lead), e.g. a
-                     “select all” tick box. Each row must then start with
-                     <td class="dt-lead dt-sticky">…</td>, and its next cell gets “dt-sticky dt-after-lead”.
+                     “select all” tick box. Each row must then start with <td class="dt-lead">…</td>.
     above_table      a template drawn between the toolbar and the table (notices, hidden inputs).
     alpine_state     Alpine x-data for the table wrapper; it resets each time the table is redrawn.
   Each page wraps this in its own partial so htmx can redraw only the table.
@@ -15,8 +14,8 @@
     {% include "django_datatable/toolbar.html" %}
     {% if above_table %}{% include above_table %}{% endif %}
     <div class="dt-scroll overflow-x-auto rounded-box bg-base-100{% if table.sticky_header %} dt-scroll-sticky{% endif %}">
-      <table class="table table-sm data-table{% if table.striped %} table-zebra{% endif %}{% if table.bordered %} dt-bordered{% endif %}">
-        <thead><tr>{% if lead_heading %}<th class="dt-lead dt-sticky">{% include lead_heading %}</th>{% endif %}{% include "django_datatable/head_cells.html" with lead_column=lead_heading %}{% if actions_heading %}<th class="text-right">Actions</th>{% endif %}</tr></thead>
+      <table class="table table-sm data-table{% if table.striped %} table-zebra{% endif %}{% if table.bordered %} dt-bordered{% endif %}{% if table.freeze_first_column %} dt-freeze{% endif %}{% if lead_heading %} dt-has-lead{% endif %}">
+        <thead><tr>{% if lead_heading %}<th class="dt-lead">{% include lead_heading %}</th>{% endif %}{% include "django_datatable/head_cells.html" %}{% if actions_heading %}<th class="text-right">Actions</th>{% endif %}</tr></thead>
         <tbody>
           {% for row in table.page %}
             {% include row_template %}

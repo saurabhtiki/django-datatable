@@ -69,7 +69,7 @@ that view's address and `push_url=False`.
    alpine_state="{ all: false }" %}
 ```
 - `lead_heading`: drawn in a narrow first header cell (e.g. a "select all" box).
-  Each row then starts with `<td class="dt-lead dt-sticky">…</td>`, and its next cell gets `dt-sticky dt-after-lead`.
+  Each row then starts with `<td class="dt-lead">…</td>`.
 - `above_table`: drawn between the toolbar and the table (notices, hidden inputs).
 - `alpine_state`: Alpine `x-data` on the table wrapper; it resets every time the table is redrawn.
 
@@ -85,7 +85,8 @@ DataTable(..., density_switch=False,  # on by default: S / M / L row height butt
                 sticky_header=True,   # on by default; pass False to turn off (box height: --dt-max-height, default: screen height minus 16rem)
                 border_toggle=False,  # on by default: a "Lines" button for cell lines, remembered in the browser
                 bordered=True,        # lines around every cell
-                striped=False,        # turn off alternate row shading
+                striped=True,         # alternate row shading (off by default)
+                freeze_first_column=True,  # first column (header and cells) stays put when scrolling sideways
                 page_sizes=(10, 25, 50))  # the "per page" choices
 ```
 Colours follow your DaisyUI theme. Rows fade while a click is loading (always on).

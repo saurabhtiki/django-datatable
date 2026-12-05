@@ -23,27 +23,35 @@ th[aria-sort="descending"] .sort-button::after { content: "\25BC"; opacity: 1; }
 /* Column names stay in view; the table scrolls inside a box (change --dt-max-height to resize). */
 .dt-scroll-sticky { max-height: var(--dt-max-height, max(20rem, calc(100vh - 16rem))); overflow-y: auto; }
 .dt-scroll-sticky .data-table thead th { position: sticky; top: 0; z-index: 2; }
-.dt-scroll-sticky .data-table thead th.dt-sticky { z-index: 3; }
-/* The header cell with an open filter pop-up must sit above its neighbours. */
-.dt-scroll-sticky .data-table thead th:has([aria-expanded="true"]) { z-index: 5; }
 /* Loading hint: while htmx fetches, the rows fade (after a short delay, so quick clicks don't flicker). */
 .dt-wrap .dt-scroll, .dt-wrap nav { transition: opacity 0.15s ease 0.12s; }
 .dt-wrap.htmx-request .dt-scroll, .dt-wrap.htmx-request nav { opacity: 0.45; pointer-events: none; }
 .dt-wrap.htmx-request { cursor: progress; }
 .data-table [hidden] { display: none !important; }
 
-/* Server-side table (django_datatable): funnel button, filter pop-up, fixed first column. */
+/* Server-side table (django_datatable): funnel button, filter pop-up. */
 .dt-funnel { display: inline-flex; padding: 2px; border-radius: 4px; opacity: 0.7; cursor: pointer; }
 .dt-funnel:hover, .dt-funnel.is-on { opacity: 1; }
 .dt-funnel.is-on { color: var(--color-accent); }
 .dt-funnel:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 .dt-panel { position: fixed; z-index: 50; overflow-y: auto; font-weight: 400; font-size: 14px; white-space: normal; text-align: left; }
-.data-table .dt-sticky { position: sticky; left: 0; z-index: 1; }
-/* The fixed header cell holds the 1st column's filter pop-up. Being fixed, it is its own layer,
-   so it must sit above the fixed body cells, or they hide the pop-up. */
-.data-table thead .dt-sticky { z-index: 3; }
-/* A narrow tick-box column first: it stays fixed too, and the next column sits right after it. */
+/* A narrow tick-box column first (lead_heading). */
 .data-table .dt-lead { width: 2.75rem; min-width: 2.75rem; max-width: 2.75rem; padding-inline: 0.75rem; }
-.data-table .dt-after-lead { left: 2.75rem; }
-.data-table tbody .dt-sticky { background: var(--color-base-100); }
-.data-table.table-zebra tbody tr:nth-child(even) .dt-sticky { background: var(--color-base-200); }
+/* Frozen first column (freeze_first_column=True): the header cell and the body cells of the
+   first column (and the tick-box column before it) stay at the left edge while the table
+   scrolls sideways. Done here by position, so row templates need no extra classes. */
+.data-table.dt-freeze :is(th, td):first-child { position: sticky; left: 0; z-index: 1; }
+.data-table.dt-freeze.dt-has-lead :is(th, td):nth-child(2) { position: sticky; left: 2.75rem; z-index: 1; }
+/* Frozen header cells sit above the frozen body cells (they also hold a filter pop-up). */
+.data-table.dt-freeze thead th:first-child,
+.data-table.dt-freeze.dt-has-lead thead th:nth-child(2) { z-index: 3; }
+/* Frozen body cells need a solid background, or the cells sliding under them show through. */
+.data-table.dt-freeze tbody td:first-child,
+.data-table.dt-freeze.dt-has-lead tbody td:nth-child(2) { --dt-freeze-bg: var(--color-base-100); background: var(--dt-freeze-bg); }
+.data-table.dt-freeze.table-zebra tbody tr:nth-child(even) > td { --dt-freeze-bg: var(--color-base-200); }
+.data-table.dt-freeze tbody tr:hover > td { --dt-freeze-bg: color-mix(in oklab, var(--color-primary) 8%, var(--color-base-100)); }
+/* A soft shadow on the frozen edge, so it is clear the other columns slide under it. */
+.data-table.dt-freeze:not(.dt-has-lead) :is(th, td):first-child:not([colspan]),
+.data-table.dt-freeze.dt-has-lead :is(th, td):nth-child(2) { box-shadow: 4px 0 4px -3px color-mix(in oklab, var(--color-base-content) 30%, transparent); }
+/* The header cell with an open filter pop-up must sit above its neighbours, frozen or not. */
+.data-table thead th:has([aria-expanded="true"]) { z-index: 5 !important; }

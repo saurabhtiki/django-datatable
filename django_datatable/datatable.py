@@ -131,21 +131,25 @@ class DataTable:
         push_url=True,
         csv_params=(),
         page_sizes=PAGE_SIZES,
-        striped=True,
+        striped=False,
         bordered=False,
         sticky_header=True,
         density_switch=True,
         column_toggle=False,
         border_toggle=True,
+        freeze_first_column=False,
     ):
         # Look and feel (all optional; sticky_header, density_switch and border_toggle are on):
-        #   striped / bordered  - alternate row shading, lines around every cell
+        #   striped / bordered  - alternate row shading, lines around every cell (both off)
+        #   freeze_first_column - the first column (header and cells) stays put while the
+        #                         table scrolls sideways; a tick box column stays with it
         #   sticky_header       - column names stay in view while a long table scrolls
         #   density_switch      - Compact / Normal / Roomy buttons (remembered in the browser)
         #   border_toggle       - a button that turns cell lines on or off (remembered in the browser)
         #   column_toggle       - a "Columns" menu to hide columns (remembered per table)
         #   page_sizes          - the "per page" choices, e.g. (10, 25, 50)
         self.striped = striped
+        self.freeze_first_column = freeze_first_column
         self.bordered = bordered
         self.sticky_header = sticky_header
         self.density_switch = density_switch

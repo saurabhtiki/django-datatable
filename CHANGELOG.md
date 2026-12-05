@@ -2,6 +2,15 @@
 
 Newest first. Bump `version` in `pyproject.toml` and `django_datatable/__init__.py` for each release, then `git tag vX.Y.Z`.
 
+## 0.6.0
+- Banded rows are now off by default. Pass `striped=True` to get them back.
+- Fixed: when a wide table scrolled sideways, only the first column's header stayed put, so it
+  no longer lined up with its cells. The first column is now not frozen by default.
+  New `freeze_first_column=True` freezes the whole first column (header and cells, plus the tick
+  box column before it) with a soft shadow on its edge. Row templates need no extra classes.
+- The `dt-sticky` / `dt-after-lead` classes are no longer used; they do nothing if a row template
+  still has them (safe to remove). A page that relied on them should pass `freeze_first_column=True`.
+
 ## 0.5.0
 - Tick box column for `list_table.html`, all optional: `lead_heading` (template for a narrow
   first header cell, e.g. "select all"), `above_table` (template between the toolbar and the

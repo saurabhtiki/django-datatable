@@ -245,3 +245,102 @@ def test_builder_on_rows_table():
     assert pick("af=qty:lt:5&af=kind:eq:y&af_join=or") == ["a", "c"]
     assert pick("af=qty:ne:3") == ["b", "c"]
     assert pick("af=code:eq:A") == ["a"]
+
+
+# ---------- conditional formatting ----------
+
+
+def render_formats(table):
+    request = RequestFactory().get("/")
+    return render_to_string("tests/format_table.html", {"table": table}, request=request)
+
+
+def row_html(html, code):
+    """The <tr>…</tr> that holds this code."""
+    start = html.rindex("<tr", 0, html.index(f">{code}<"))
+    return html[start : html.index("</tr>", start)]
+
+
+def test_row_and_cell_rules_combine_and_first_match_wins(things):
+    table = make(
+        formats=[
+            {"apply_to": "row", "when": [["kind", "=", "metal"]], "fill": "warning", "note": "Metal"},
+            {"apply_to": "qty", "when": [["qty", ">=", 7]], "fill": "success", "bold": True},
+            {"apply_to": "qty", "when": [["qty", ">", 0]], "fill": "error"},  # later: loses for 10
+            {"apply_to": "code", "when_any": [["code", "contains", "OL"], ["kind", "blank"]], "icon": "red"},
+        ]
+    )
+    html = render_formats(table)
+    bolt = row_html(html, "Bolt")
+    assert '<tr class="dt-fill-warning" title="Metal">' in bolt
+    assert 'class="text-right dt-fill-success dt-bold"' in bolt and "dt-fill-error" not in bolt
+    assert '<td class="dt-icon-red">Bolt' in bolt
+    assert 'class="text-right dt-fill-error"' in row_html(html, "nut")
+    rope = row_html(html, "Rope")
+    assert "<tr >" in rope and '<td class="dt-icon-red">Rope' in rope  # blank kind matched OR
+
+
+def test_values_from_other_fields_and_today():
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    today = timezone.localdate()  # the day Django thinks it is (settings time zone)
+    rows = [
+        {"code": "a", "stock": 5, "reorder": 10, "due": today + timedelta(days=3)},
+        {"code": "b", "stock": 50, "reorder": 10, "due": today - timedelta(days=1)},
+    ]
+    columns = [Column("code", "Code"), Column("stock", "Stock", type=NUMBER), Column("due", "Due", type="date")]
+    table = RowsTable(
+        QueryDict(""), rows, columns, table_id="r",
+        formats=[
+            {"apply_to": "stock", "when": [["stock", "<", {"field": "reorder"}]], "icon": "red"},
+            {"apply_to": "due", "when": [["due", "between", [{"today": 0}, {"today": 7}]]], "text": "warning"},
+            {"apply_to": "row", "when": [["code", "in", ["b", "z"]]], "text": "info"},
+        ],
+    )  # fmt: skip
+    first, second = (table.formatting.for_row(row) for row in rows)
+    assert first["stock"]["classes"] == ["dt-icon-red"] and first["due"]["classes"] == ["dt-text-warning"]
+    assert "stock" not in second and "due" not in second and second["row"]["classes"] == ["dt-text-info"]
+
+
+def test_data_bars_use_bar_max_or_the_largest_filtered_value(things):
+    html = render_formats(make(formats=[{"apply_to": "qty", "bar": "success"}]))
+    assert 'class="text-right dt-bar-success" style="--dt-bar: 100.0%"' in row_html(html, "Bolt")
+    assert 'style="--dt-bar: 70.0%"' in row_html(html, "Rope")
+    # filtered to qty < 8: Rope (7) is now the largest
+    html = render_formats(make("qty_max=8", formats=[{"apply_to": "qty", "bar": "info"}]))
+    assert 'style="--dt-bar: 100.0%"' in row_html(html, "Rope")
+    table = make(formats=[{"apply_to": "qty", "bar": "info", "bar_max": 20}, {"apply_to": "qty", "fill": "error"}])
+    style = table.formatting.for_row(Thing.objects.get(code="Bolt"))["qty"]
+    assert style["bar"] == 50 and style["classes"] == ["dt-bar-info", "dt-fill-error"]  # bar and colour together
+
+
+def test_bad_rules_fail_when_the_table_is_made(things):
+    bad = [
+        {"apply_to": "nope", "fill": "error"},
+        {"apply_to": "row", "fill": "pink"},
+        {"apply_to": "row", "when": [["qty", "=>", 1]], "fill": "error"},
+        {"apply_to": "row", "when": [["missing", "=", 1]], "fill": "error"},
+        {"apply_to": "row", "icon": "red"},
+        {"apply_to": "qty", "when": [["qty", "between", 1]], "bar": "info"},
+        {"apply_to": "row", "when": [["kind", "blank", 1]], "fill": "error"},
+        {"apply_to": "row", "colour": "error"},
+    ]
+    for rule in bad:
+        with pytest.raises(ValueError, match=r"formats\[0\]"):
+            make(formats=[rule])
+
+
+def test_legend_is_off_by_default_and_csv_ignores_formats(things):
+    formats = [{"apply_to": "row", "when": [["kind", "=", "odd"]], "fill": "error", "note": "Odd one"}]
+    assert "dt-legend" not in render_formats(make(formats=formats))
+    html = render_formats(make(formats=formats, format_legend=True))
+    assert 'dt-legend-swatch dt-fill-error' in html and "Odd one" in html
+    body = b"".join(make(formats=formats).csv_response().streaming_content).decode("utf-8-sig")
+    assert "dt-" not in body
+
+
+def test_row_templates_without_rules_are_unchanged(things):
+    html = render_formats(make())
+    assert '<tr ><td >Bolt</td>' in html and 'class="text-right"' in html

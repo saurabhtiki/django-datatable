@@ -84,6 +84,35 @@ does not contain, is, is not, starts with, ends with; choice — is, is not; num
 in the URL (`?af=kind:eq:metal&af=qty:gt:10&af_join=or`) and work together with the funnels.
 A choice column's list comes from its `choices`, else from the values in the table (up to 500).
 
+**Conditional formatting.** Colour rows or cells by their values. Rules are plain dicts:
+```python
+DataTable(..., formats=[
+    {"apply_to": "row", "when": [["status", "=", "OD"]], "fill": "error", "note": "Overdue"},
+    {"apply_to": "stock", "when": [["stock", "<", {"field": "reorder_level"}]], "icon": "red", "note": "Below reorder level"},
+    {"apply_to": "due_date", "when": [["due_date", "between", [{"today": 0}, {"today": 7}]]], "text": "warning", "bold": True},
+    {"apply_to": "achieved", "bar": "success", "bar_max": 100},
+], format_legend=True)
+```
+- `apply_to`: `"row"` or a column name. `when`: all conditions must match; `when_any`: any one.
+  No conditions: always. A condition is `[field, op, value]` on any field of the row, shown or not.
+- `op`: `= != < <= > >= between in contains blank "not blank"`. Value: fixed,
+  `{"field": name}` or `{"today": n}` (today + n days). Choice columns compare the stored value.
+- Styles: `fill` / `text` (error, warning, success, info, primary, secondary, accent, neutral),
+  `bold`, `icon` dot (red, amber, green, blue, grey), `bar` (a theme colour; full length at
+  `bar_max`, else at the largest value among the filtered rows), `note` (tooltip and legend).
+- The first matching rule wins per row / cell. A cell's colour beats its row's; a bar can show
+  with a colour. Rules are checked when the table is made: a typo raises a clear `ValueError`.
+
+In the row template (cells that need their own classes pass them last, not as a second `class=`):
+```django
+{% load datatable %}
+<tr {% dt_row row %}>
+  <td {% dt_cell row "code" %}>{{ row.code }}</td>
+  <td {% dt_cell row "qty" "text-right" %}>{{ row.qty }}</td>
+</tr>
+```
+More detail in `django_datatable/formatting.py`.
+
 ## Options (all optional)
 
 ```python

@@ -32,13 +32,15 @@ from urllib.parse import urlencode
 from django.core.exceptions import FieldDoesNotExist
 from django.core.paginator import Paginator
 from django.db import models
-from django.db.models import Count, Q
+from django.db.models import Count, Max, Q
 from django.db.models.functions import Lower
 from django.http import StreamingHttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 from django.utils.functional import cached_property
+
+from .formatting import Formatting
 
 logger = logging.getLogger(__name__)
 
@@ -186,7 +188,13 @@ class DataTable:
         border_toggle=True,
         freeze_first_column=False,
         filter_builder=True,
+        formats=(),
+        format_legend=False,
     ):
+        # formats       - conditional formatting rules (colour a row or cell when it matches);
+        #                 see django_datatable/formatting.py. Row templates use the
+        #                 {% dt_row %} / {% dt_cell %} tags from {% load datatable %}.
+        # format_legend - show the rules that have a note above the table (off by default)
         # filter_builder - one icon above the table opens an "Advanced filter": rules on any
         #                  filterable column, joined by AND (all) or OR (any). On by default;
         #                  it works together with the funnel on each column.
@@ -239,6 +247,8 @@ class DataTable:
         self.sort = self._read_sort()
         self.per_page = self._read_per_page()
         self._shortcuts = shortcuts
+        self.format_legend = format_legend
+        self.formatting = Formatting(self, formats)  # checks the rules now: a typo fails here
 
     # ---------- reading the URL ----------
 
@@ -370,6 +380,16 @@ class DataTable:
             return self.base_queryset.model._meta.get_field(name)
         except FieldDoesNotExist:
             return None
+
+    def has_field(self, name: str) -> bool:
+        """True if a row has this field (model field, annotation, property or column)."""
+        if name in self.by_name or name in self.base_queryset.query.annotations:
+            return True
+        return "__" not in name and hasattr(self.base_queryset.model, name)
+
+    def largest_value(self, name: str):
+        """The biggest value of a field among the rows that pass the filters (for data bars)."""
+        return self.filtered.aggregate(largest=Max(name))["largest"]
 
     def _read_sort(self) -> str:
         raw = self.params.get("sort", "")
@@ -772,6 +792,16 @@ class RowsTable(DataTable):
 
     def _field(self, name: str):
         return None
+
+    def has_field(self, name: str) -> bool:
+        return True  # rows are dicts: any key may be there
+
+    def largest_value(self, name: str):
+        numbers = [
+            row.get(name) for row in self.filtered
+            if isinstance(row.get(name), (int, float, Decimal)) and not isinstance(row.get(name), bool)
+        ]  # fmt: skip
+        return max(numbers, default=None)
 
     def _filtered_except(self, skip=None):
         tests = [test for name, test in self.conditions.items() if name != skip]

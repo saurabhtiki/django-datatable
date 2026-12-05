@@ -2,6 +2,18 @@
 
 Newest first. Bump `version` in `pyproject.toml` and `django_datatable/__init__.py` for each release, then `git tag vX.Y.Z`.
 
+## 0.8.0
+- New **conditional formatting**: `formats=[...]` colours a row or a cell when its values match
+  a rule. Rules are plain dicts, checked when the table is made (a typo raises `ValueError`):
+  conditions with AND (`when`) or OR (`when_any`); tests `= != < <= > >= between in contains
+  blank "not blank"`; compare with a fixed value, another field (`{"field": …}`) or a day
+  relative to today (`{"today": n}`). Styles: theme `fill` / `text` colour, `bold`, coloured
+  `icon` dots, data `bar`s (full at `bar_max`, else at the largest filtered value) and a `note`
+  tooltip. Row templates opt in with `{% load datatable %}`, `<tr {% dt_row row %}>` and
+  `<td {% dt_cell row "qty" "text-right" %}>`; templates without them are unchanged.
+- `format_legend=True` shows the rules that have a note above the table. The CSV ignores formatting.
+- Frozen first-column cells now set `background-color` (not `background`), so a fill or bar shows on them too.
+
 ## 0.7.0
 - New **advanced filter** (AND / OR builder), on by default: one icon in the toolbar above the
   table opens a pop-up where you add rules on any filterable column (e.g. "Qty > 10",

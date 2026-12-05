@@ -47,7 +47,7 @@ th[aria-sort="descending"] .sort-button::after { content: "\25BC"; opacity: 1; }
 .data-table.dt-freeze.dt-has-lead thead th:nth-child(2) { z-index: 3; }
 /* Frozen body cells need a solid background, or the cells sliding under them show through. */
 .data-table.dt-freeze tbody td:first-child,
-.data-table.dt-freeze.dt-has-lead tbody td:nth-child(2) { --dt-freeze-bg: var(--color-base-100); background: var(--dt-freeze-bg); }
+.data-table.dt-freeze.dt-has-lead tbody td:nth-child(2) { --dt-freeze-bg: var(--color-base-100); background-color: var(--dt-freeze-bg); }
 .data-table.dt-freeze.table-zebra tbody tr:nth-child(even) > td { --dt-freeze-bg: var(--color-base-200); }
 .data-table.dt-freeze tbody tr:hover > td { --dt-freeze-bg: color-mix(in oklab, var(--color-primary) 8%, var(--color-base-100)); }
 /* A soft shadow on the frozen edge, so it is clear the other columns slide under it. */
@@ -62,3 +62,48 @@ th[aria-sort="descending"] .sort-button::after { content: "\25BC"; opacity: 1; }
 .dt-builder-rule .select, .dt-builder-rule .input { width: 100%; }
 .dt-builder-values { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
 @media (max-width: 639px) { .dt-builder-rule { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; } .dt-builder-values { grid-column: 1 / 3; } }
+
+/* Conditional formatting (formats=[...], {% dt_row %} / {% dt_cell %}).
+   A fill or bar is a see-through layer painted on the cell, so the row hover tint and a frozen
+   cell's own background still show under it. A row fill reaches its cells through --dt-fill,
+   and a cell's own --dt-fill beats the row's. */
+.data-table tbody td {
+  background-image: linear-gradient(var(--dt-bar-color, transparent), var(--dt-bar-color, transparent)),
+                    linear-gradient(var(--dt-fill, transparent), var(--dt-fill, transparent));
+  background-size: var(--dt-bar, 0%) 60%, 100% 100%;
+  background-position: left center;
+  background-repeat: no-repeat;
+}
+.dt-fill-error { --dt-fill: color-mix(in oklab, var(--color-error) 20%, transparent); }
+.dt-fill-warning { --dt-fill: color-mix(in oklab, var(--color-warning) 20%, transparent); }
+.dt-fill-success { --dt-fill: color-mix(in oklab, var(--color-success) 20%, transparent); }
+.dt-fill-info { --dt-fill: color-mix(in oklab, var(--color-info) 20%, transparent); }
+.dt-fill-primary { --dt-fill: color-mix(in oklab, var(--color-primary) 20%, transparent); }
+.dt-fill-secondary { --dt-fill: color-mix(in oklab, var(--color-secondary) 20%, transparent); }
+.dt-fill-accent { --dt-fill: color-mix(in oklab, var(--color-accent) 20%, transparent); }
+.dt-fill-neutral { --dt-fill: color-mix(in oklab, var(--color-neutral) 20%, transparent); }
+.dt-text-error { color: color-mix(in oklab, var(--color-error) 85%, var(--color-base-content)); }
+.dt-text-warning { color: color-mix(in oklab, var(--color-warning) 85%, var(--color-base-content)); }
+.dt-text-success { color: color-mix(in oklab, var(--color-success) 85%, var(--color-base-content)); }
+.dt-text-info { color: color-mix(in oklab, var(--color-info) 85%, var(--color-base-content)); }
+.dt-text-primary { color: color-mix(in oklab, var(--color-primary) 85%, var(--color-base-content)); }
+.dt-text-secondary { color: color-mix(in oklab, var(--color-secondary) 85%, var(--color-base-content)); }
+.dt-text-accent { color: color-mix(in oklab, var(--color-accent) 85%, var(--color-base-content)); }
+.dt-text-neutral { color: color-mix(in oklab, var(--color-neutral) 85%, var(--color-base-content)); }
+.dt-bar-error { --dt-bar-color: color-mix(in oklab, var(--color-error) 35%, transparent); }
+.dt-bar-warning { --dt-bar-color: color-mix(in oklab, var(--color-warning) 35%, transparent); }
+.dt-bar-success { --dt-bar-color: color-mix(in oklab, var(--color-success) 35%, transparent); }
+.dt-bar-info { --dt-bar-color: color-mix(in oklab, var(--color-info) 35%, transparent); }
+.dt-bar-primary { --dt-bar-color: color-mix(in oklab, var(--color-primary) 35%, transparent); }
+.dt-bar-secondary { --dt-bar-color: color-mix(in oklab, var(--color-secondary) 35%, transparent); }
+.dt-bar-accent { --dt-bar-color: color-mix(in oklab, var(--color-accent) 35%, transparent); }
+.dt-bar-neutral { --dt-bar-color: color-mix(in oklab, var(--color-neutral) 35%, transparent); }
+.dt-bold { font-weight: 700; }
+[class*="dt-icon-"]::before { content: ""; display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 0.4rem; border-radius: 999px; vertical-align: 0.05em; background: var(--dt-icon); }
+.dt-legend [class*="dt-icon-"]::before { margin-right: 0; }
+.dt-icon-red { --dt-icon: var(--color-error); }
+.dt-icon-amber { --dt-icon: var(--color-warning); }
+.dt-icon-green { --dt-icon: var(--color-success); }
+.dt-icon-blue { --dt-icon: var(--color-info); }
+.dt-icon-grey { --dt-icon: color-mix(in oklab, var(--color-base-content) 40%, transparent); }
+.dt-legend-swatch { display: inline-block; width: 1rem; height: 0.8rem; border-radius: 3px; border: 1px solid var(--color-base-300); background: var(--dt-fill, var(--dt-bar-color, transparent)); }

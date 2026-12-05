@@ -12,6 +12,7 @@
 <div id="{{ table.table_id }}" class="dt-wrap" hx-target="#{{ table.table_id }}" hx-swap="outerHTML" hx-indicator="this"{% if alpine_state %} x-data="{{ alpine_state }}"{% endif %}>
   {% if table.has_any_rows %}
     {% include "django_datatable/toolbar.html" %}
+    {% if table.format_legend and table.formatting.legend %}{% include "django_datatable/legend.html" %}{% endif %}
     {% if above_table %}{% include above_table %}{% endif %}
     <div class="dt-scroll overflow-x-auto rounded-box bg-base-100{% if table.sticky_header %} dt-scroll-sticky{% endif %}">
       <table class="table table-sm data-table{% if table.striped %} table-zebra{% endif %}{% if table.bordered %} dt-bordered{% endif %}{% if table.freeze_first_column %} dt-freeze{% endif %}{% if lead_heading %} dt-has-lead{% endif %}">

@@ -28,6 +28,13 @@ th[aria-sort="descending"] .sort-button::after { content: "\25BC"; opacity: 1; }
 .dt-wrap.htmx-request .dt-scroll, .dt-wrap.htmx-request nav { opacity: 0.45; pointer-events: none; }
 .dt-wrap.htmx-request { cursor: progress; }
 .data-table [hidden] { display: none !important; }
+/* Column widths (resizable_columns): a handle on each column name's right edge. Long text in a
+   narrowed column wraps. :where() keeps this weaker than the sticky / frozen positions. */
+:where(.data-table thead th) { position: relative; }
+.dt-resize { position: absolute; top: 0; right: 0; width: 7px; height: 100%; cursor: col-resize; touch-action: none; }
+.dt-resize::after { content: ""; position: absolute; top: 25%; bottom: 25%; right: 2px; width: 2px; border-radius: 1px; background: currentColor; opacity: 0; transition: opacity 0.15s; }
+.data-table thead th:hover .dt-resize::after { opacity: 0.35; }
+.data-table thead th .dt-resize:hover::after, .dt-resize.is-dragging::after { opacity: 0.9; }
 
 /* Server-side table (django_datatable): funnel button, filter pop-up. */
 .dt-funnel { display: inline-flex; padding: 2px; border-radius: 4px; opacity: 0.7; cursor: pointer; }

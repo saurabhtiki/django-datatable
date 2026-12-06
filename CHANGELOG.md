@@ -2,6 +2,12 @@
 
 Newest first. Bump `version` in `pyproject.toml` and `django_datatable/__init__.py` for each release, then `git tag vX.Y.Z`.
 
+## 0.11.0
+- Columns can be resized: drag the right edge of a column name to make it wider (to read long
+  text) or narrower (its text wraps). Widths are remembered per table in the browser;
+  double-click the edge to undo. On by default; `resizable_columns=False` turns it off.
+  Pages that load their own copy of `datatable.js` / `datatable.css` need `collectstatic`.
+
 ## 0.10.0
 - Pass the request instead of `request.GET` (`DataTable(request, ...)`) and the table remembers
   all its settings in the session (search, column and advanced filters, sort, page size,

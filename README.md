@@ -143,6 +143,7 @@ that use `dt_row` / `dt_cell`, so pass `highlights=False` on tables whose rows d
 ```python
 DataTable(..., density_switch=False,  # on by default: S / M / L row height buttons, remembered in the browser
                 column_toggle=True,   # "Columns" menu to hide columns, remembered per table
+                resizable_columns=False,  # on by default: drag a column name's right edge to change its width (double-click undoes), remembered per table
                 sticky_header=True,   # on by default; pass False to turn off (box height: --dt-max-height, default: screen height minus 16rem)
                 border_toggle=False,  # on by default: a "Lines" button for cell lines, remembered in the browser
                 bordered=True,        # lines around every cell

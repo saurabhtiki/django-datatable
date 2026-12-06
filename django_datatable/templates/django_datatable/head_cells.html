@@ -54,5 +54,6 @@
         </div>
       {% endif %}
     </div>
+    {% if table.resizable_columns %}<span class="dt-resize" x-data="dtResize('{{ table.table_id }}', '{{ column.name }}')" @pointerdown="start($event)" @dblclick="reset()" title="Drag to change the width of {{ column.label }}. Double-click to undo." aria-hidden="true"></span>{% endif %}
   </th>
 {% endwith %}{% endfor %}

@@ -83,6 +83,57 @@ document.addEventListener("alpine:init", () => {
     },
   }));
 
+  // Column width: drag the handle on a column name's right edge. Widths are remembered per
+  // table; the header is redrawn with the table on every click, so init() sets them again.
+  Alpine.data("dtResize", (tableId, name) => ({
+    init() {
+      const width = dtRead(`dt-widths:${tableId}`, {})[name];
+      if (typeof width === "number") this.set(width);
+    },
+    head() {
+      return this.$el.closest("th");
+    },
+    set(width) {
+      const size = width ? `${width}px` : "";
+      this.head().style.width = size;
+      this.head().style.minWidth = size;
+    },
+    save(width) {
+      const widths = dtRead(`dt-widths:${tableId}`, {});
+      if (width) widths[name] = width;
+      else delete widths[name];
+      dtWrite(`dt-widths:${tableId}`, widths);
+    },
+    start(event) {
+      if (event.button !== 0) return;
+      event.preventDefault(); // no text selection while dragging
+      const handle = this.$el;
+      const from = event.clientX;
+      const size = this.head().getBoundingClientRect().width;
+      let width = Math.round(size);
+      const move = (e) => {
+        width = Math.max(48, Math.round(size + e.clientX - from));
+        this.set(width);
+      };
+      const stop = () => {
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", stop);
+        handle.removeEventListener("pointercancel", stop);
+        handle.classList.remove("is-dragging");
+        if (width !== Math.round(size)) this.save(width);
+      };
+      handle.setPointerCapture(event.pointerId);
+      handle.classList.add("is-dragging");
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", stop);
+      handle.addEventListener("pointercancel", stop);
+    },
+    reset() {
+      this.set(null);
+      this.save(null);
+    },
+  }));
+
   // A pop-up panel under its button; `wide` is its width in pixels on a big screen.
   Alpine.data("dtPopup", (wide = 288) => ({
     open: false,

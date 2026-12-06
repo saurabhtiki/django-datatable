@@ -195,6 +195,7 @@ class DataTable:
         column_toggle=False,
         border_toggle=True,
         freeze_first_column=False,
+        resizable_columns=True,
         filter_builder=True,
         formats=(),
         format_legend=False,
@@ -218,7 +219,8 @@ class DataTable:
         # filter_builder - one icon above the table opens an "Advanced filter": rules on any
         #                  filterable column, joined by AND (all) or OR (any). On by default;
         #                  it works together with the funnel on each column.
-        # Look and feel (all optional; sticky_header, density_switch and border_toggle are on):
+        # Look and feel (all optional; sticky_header, density_switch, border_toggle and
+        # resizable_columns are on):
         #   striped / bordered  - alternate row shading, lines around every cell (both off)
         #   freeze_first_column - the first column (header and cells) stays put while the
         #                         table scrolls sideways; a tick box column stays with it
@@ -226,6 +228,8 @@ class DataTable:
         #   density_switch      - Compact / Normal / Roomy buttons (remembered in the browser)
         #   border_toggle       - a button that turns cell lines on or off (remembered in the browser)
         #   column_toggle       - a "Columns" menu to hide columns (remembered per table)
+        #   resizable_columns   - drag a column name's right edge to change its width
+        #                         (remembered per table in the browser; double-click undoes). On.
         #   page_sizes          - the "per page" choices, e.g. (10, 25, 50)
         self.striped = striped
         self.freeze_first_column = freeze_first_column
@@ -233,6 +237,7 @@ class DataTable:
         self.sticky_header = sticky_header
         self.density_switch = density_switch
         self.column_toggle = column_toggle
+        self.resizable_columns = resizable_columns
         self.border_toggle = border_toggle
         self.page_sizes = tuple(page_sizes)
         if default_per_page is None:

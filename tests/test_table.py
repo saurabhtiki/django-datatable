@@ -149,6 +149,14 @@ def test_density_and_column_menu_show_when_turned_on(things):
     assert 'data-dt-col="qty"' in html  # lets the menu find each column
 
 
+def test_columns_can_be_resized_unless_turned_off(things):
+    """Long text was cut off with no way to widen its column: each column name now has a
+    drag handle on its right edge (width remembered per table in the browser)."""
+    html = render_table(make())
+    assert "dtResize('t', 'qty')" in html and 'class="dt-resize"' in html
+    assert "dt-resize" not in render_table(make(resizable_columns=False))
+
+
 def test_loading_hint_hook_is_on_the_table_wrapper(things):
     assert 'hx-indicator="this"' in render_table(make())
 

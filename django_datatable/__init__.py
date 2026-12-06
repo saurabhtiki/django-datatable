@@ -17,7 +17,7 @@ from .datatable import (
     table_response,
 )
 
-__version__ = "0.10.0"
+__version__ = "0.11.0"
 
 __all__ = [
     "ACTIVE_INACTIVE", "BLANK", "CHOICE", "DATE", "NUMBER", "PAGE_SIZES", "TEXT", "YES_NO",
